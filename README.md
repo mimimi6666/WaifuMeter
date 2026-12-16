@@ -1,44 +1,117 @@
-# WaifuMeter
+[![WaifuMeter WD21，白龍娘陪你量測。支援 DM40A、DM40B、DM40C](guide/images/waifumeter.png)](https://mimimi6666.github.io/WaifuMeter/)
 
-為 **ALIENTEK DM40A、DM40B、DM40C** 製作的互動主題韌體與瀏覽器編輯器，基於 [OpenDM40](https://github.com/opendm40/opendm40) 0.4.1。角色會眨眼、呼吸，並回應觸碰和量測狀態。底部七鍵會保留檔位符號，選取時自動切換配色。
+<p align="center">
+  <a href="https://mimimi6666.github.io/WaifuMeter/"><strong>線上編輯器 ↗</strong></a>　·　
+  <a href="https://github.com/mimimi6666/WaifuMeter/raw/refs/heads/main/downloads/WaifuMeter-WD21-First-Install.zip"><strong>WD21 首裝包</strong></a>　·　
+  <a href="guide/FIRST-INSTALL.md">安裝指南</a>　·　
+  <a href="downloads/SHA256SUMS.txt">SHA-256</a>
+</p>
 
-**內建 GPT 白龍娘與 Claude 原設計 · [ZipZipPipe](https://www.pixiv.net/artworks/148186519)**　需署名、僅限非商用。程式碼採用 MIT，角色圖像另依[素材聲明](NOTICE.md)使用。
+**WaifuMeter** 讓 ALIENTEK DM40 的萬用表畫面多了一位會呼吸、眨眼、回應觸摸的夥伴。先在瀏覽器試試看。點右上角的 **Claude**，再點預覽畫面裡的小衣架。喜歡這個搭配，就把主題帶到儀器上。
 
-[首裝包](downloads/WaifuMeter-WD21-First-Install.zip) · [安裝指南](guide/FIRST-INSTALL.md) · [離線編輯器](docs/index.html) · [開發指南](guide/DEVELOPMENT.md) · [GitHub Pages](guide/PAGES.md)
+基於 [OpenDM40 0.4.1](https://github.com/opendm40/opendm40) 的第三方韌體。**DM40A** 已有 WD20 升級至 WD21 的實機回報。**DM40B、DM40C** 目前只做過離線模擬。三款共用韌體，開機自動辨識機型。
 
-![WD21 萬用表測試畫面，未選取的°C/F和導通標誌保留圖示顏色](guide/images/en-dmm-symbols.png)
+## 我該下載哪一份？
 
-## 從哪裡開始
-
-| 目前狀態 | 需要的檔案 |
+| 目前狀態 | 下載與操作 |
 | --- | --- |
-| 原廠，第一次使用白龍 | [下載首裝包](downloads/WaifuMeter-WD21-First-Install.zip)，先在電腦解壓縮。依[安裝指南](guide/FIRST-INSTALL.md)分次傳送。 |
-| 已裝 WD20，角色及三語都正常 | 只需 [DM40WD21.BIN](downloads/DM40WD21.BIN)。 |
-| WD21 沒有角色 | 安裝基礎素材 [WDANIM.DAT](work/WDANIM.DAT)。 |
-| WD21 切到英文卻還有中文按鍵 | 補上 [WDLANG.DAT](work/wd21fw/firmware/src/WDLANG.DAT)，重開機。 |
-| WD21 想換角色、配色或背景 | 從編輯器匯出 `WDSKIN.DAT`，在機身匯入即可。 |
+| 首次安裝 | [首裝包 ZIP](https://github.com/mimimi6666/WaifuMeter/raw/refs/heads/main/downloads/WaifuMeter-WD21-First-Install.zip)　在電腦解壓縮，依下圖分次安裝 |
+| WD20 升級 | [DM40WD21.BIN](https://github.com/mimimi6666/WaifuMeter/raw/refs/heads/main/downloads/DM40WD21.BIN)　[升級韌體](#upgrade)。角色與三語正常就可沿用素材 |
+| WD21 換主題 | [編輯器](https://mimimi6666.github.io/WaifuMeter/) 匯出的 `WDSKIN.DAT`　[換主題](#themes)免重刷 |
 
-點 GitHub 檔案頁的 **Download raw file** 下載個別檔案。只有 `.BIN` 是韌體。預設白龍不需要 `WDSKIN.DAT`，也不需另外安裝上游韌體。原廠 USB Connect 和 WD21「電腦可編輯」的行為不同，請勿把整包拖入儀器。
+## 第一次安裝
 
-## 網頁編輯器
+**一包下載，三次傳送。** 只有第一個檔案是韌體。裝好白龍和三語後就能使用，預設主題不需要 `WDSKIN.DAT`。
 
-開啟已部署的 Pages 網址，或下載 `docs/index.html` 到電腦，再用瀏覽器開啟。圖片和匯出檔案在本機處理，請在關閉頁面前匯出成品並另存原始圖片。
+![依序裝 DM40WD21.BIN、WDANIM.DAT、WDLANG.DAT。第一階段仍是曲線頁，第二階段出現白龍，第三階段可切到英文](guide/images/install-sequence.png)
 
-1. 從白龍娘或 Claude 開始，也能匯入自己的角色圖。調整去背、對位、兩套衣裝、16 種表情和 12 格眨眼差分。
-2. 點預覽螢幕切換量測頁面和檔位。試玩手勢、測試小夥伴，選擇配色或更換主頁及示波器浮水印。
-3. 網頁語言控制工具介面。儀器語言選「不變」保留機身設定，或指定匯入主題時套用一次的語言。
-4. 匯出 `WDSKIN.DAT`，在運行 WD21 的儀器上單獨匯入。只換主題不需重刷韌體。
+*上圖是 WD21 的模擬畫面。只裝完 BIN 時還看不到白龍，這時可以繼續裝素材。*
 
-![WaifuMeter 編輯器，繁中操作介面搭配英文儀器預覽](guide/images/editor.png)
+> [!WARNING]
+> 開始前請充足電、停止量測與記錄，移除表筆、探棒與訊號線，只接 USB。先備份記錄和原主題，核對[檔案雜湊](downloads/SHA256SUMS.txt)。更新期間保持供電。請勿把 ZIP 或整個資料夾拖進儀器。
 
-## 驗證範圍
+### 01　安裝韌體
 
-- **實機**　DM40A 已有 WD20 升級到 WD21、按鍵顏色恢復正常的使用回報。DM40B、DM40C 只有離線測試結果。機型自動辨識不代表三款硬體規格相同。
-- **開機**　[12 組首次開機模擬](guide/checks/first-install.log)涵蓋無素材、基礎素材、兩個固定 DAT 及分散儲存。從載入器完成安裝後開始模擬，未執行原廠 USB 傳送或原廠載入器。
-- **操作**　[ARM 按鍵繪圖](guide/checks/keys.log) · [虛擬素材傳輸](guide/checks/wd21-upload.log) · [瀏覽器測試](guide/checks/pages.log)。預覽讀值為示意。這些檢查不驗證實際量測精度或電氣安全。
+**還在用原廠韌體**
 
-## 開發及貢獻
+1. 進入 **Settings → Other Settings → USB Connect**，接上 USB。將 `DM40WD21.BIN` 單獨複製到儀器磁碟最上層。如已有其他 `dm40*.bin`，請先停止並核對檔案。
+2. 在電腦安全退出磁碟，關機再開機。首次啟動至少 10 秒內請勿關機。若仍在更新或載入，請繼續等候。
+3. 進入量測畫面後，確認裝置資訊顯示原機型與 `0.4.1-wd21`。把儀器的 `INFO` 資料夾完整備份到電腦，私下保存。接著直接做 **02**。
 
-- [網頁原始碼](work/wd21-studio) · [韌體原始碼](work/wd21fw/firmware) · [安裝包驗證](tools/package.py) · [測試範圍](guide/VERIFICATION.md) · [SHA-256 核對值](downloads/SHA256SUMS.txt) · [部署方式](guide/PAGES.md)
-- 回報問題時請附機型、韌體版本、重現步驟與遮蔽個人資料的截圖。請勿上傳 `INFO`、`DEBUG`、完整磁碟映像、裝置序號或校正資料。
-- 本專案為獨立第三方修改。預先編譯的韌體包含上游的原廠點陣字型，這部分另有授權限制。程式與素材的授權範圍見 [LICENSE](LICENSE) 和 [第三方聲明](NOTICE.md)。
+<a id="upgrade"></a>
+
+**已裝 OpenDM40 或舊版 WD**
+
+先備份 `INFO`，照下圖切到 **PC can edit (replug)**，保持開機並重接 USB。只複製 `DM40WD21.BIN` 到最上層。看到 **Firmware received. Install it now?** 後，請在 60 秒內點螢幕上的 **Yes**。等它自行重啟並核對版本。原本角色和語言都正常就完成了。
+
+### 02　讓白龍出現在萬用表上
+
+![進入設定的其他頁，點 USB 磁碟。從即時更新（唯讀）切到電腦可編輯（需重接），保持開機拔插 USB](guide/images/usb-steps.png)
+
+1. 在 **設定 → 其他 → USB 磁碟** 點到 **電腦可編輯**。保持開機，拔掉 USB，等磁碟消失再接回。
+2. 只複製 [WDANIM.DAT](https://github.com/mimimi6666/WaifuMeter/raw/refs/heads/main/work/WDANIM.DAT) 到磁碟最上層。等儀器顯示儲存成功，例如 `Art OK. Restart`。
+3. 安全退出磁碟，拔線再關機重開。到萬用表頁確認白龍出現。即使打算使用別的角色，也要保留這份基礎素材。
+
+### 03　安裝三語字圖
+
+重新做一次 **02** 的三個動作，這次只傳 [WDLANG.DAT](https://github.com/mimimi6666/WaifuMeter/raw/refs/heads/main/work/wd21fw/firmware/src/WDLANG.DAT)。重開後進入 **設定 → 其他 → 語言**，試著切換繁中、簡中或 English，核對 MENU 主頁與萬用表底部七鍵。
+
+> [!TIP]
+> 每次重開機，USB 都會回到唯讀。下一次傳檔前要重新選「電腦可編輯」並拔插 USB。每次只傳一個 DAT。
+
+<a id="themes"></a>
+
+## 用編輯器做第一個主題
+
+[開啟線上編輯器](https://mimimi6666.github.io/WaifuMeter/)　·　[下載離線版 HTML](https://github.com/mimimi6666/WaifuMeter/raw/refs/heads/main/docs/index.html)
+
+[![編輯器操作順序。右上選 Claude，左上調整配色與背景，預覽上方指定儀器語言，右上匯出 WDSKIN.DAT](guide/images/editor-steps.png)](https://mimimi6666.github.io/WaifuMeter/)
+
+1. **選角色**　左上選機型，右上選「白龍娘」或「Claude」。圖中是 Claude 搭配「橙花書房」。
+2. **看配色**　從 8 組配色開始。點預覽中的萬用表、示波器或訊號源，檢查文字和曲線是否清楚。連點電壓或電流鍵可以試看交直流符號。
+3. **選儀器語言**　「不變」會保留機身設定。指定語言會在匯入主題時套用一次。頁首的「網頁」只切換編輯器語言。
+4. **匯出主題**　按右上角「匯出 WDSKIN.DAT」。在已裝好固定素材的 WD21 上，照 **02** 的傳檔方式只傳這一份，重開後查看效果。
+
+若離線版顯示程式碼，請將連結另存為 `index.html`，再用瀏覽器開啟。圖片在瀏覽器內處理。可用「開啟素材包」重開已匯出的 DAT。請另外保留原圖，離開分頁後無法還原匯入前的高解析度圖片與調整紀錄。
+
+### 換上自己的角色
+
+![角色編輯區。左側立繪有 E 與 N 兩個橙框，右側可套用觸摸區，底部有製圖範本](guide/images/character-guide.png)
+
+- **做圖**　往下到「角色編輯」，按「下載範本」取得 `1152 × 2144` PNG。想用 AI 協助繪製，可選「精簡模板包」取得提示詞。保留上方兩套服裝和下方 28 格的位置，包含 16 種表情及 12 格眨眼。
+- **對位**　按「匯入整張圖」，對齊眉眼與嘴，勾「換底色檢查」看髮絲邊緣。按「套用變更」後，同一分頁還能按「繼續編輯」微調。
+- **試玩**　拖曳橙色 E、N 框，拉右下角調整範圍，按「套用觸摸區」。在預覽中三秒內各點兩區一次，就能召喚小夥伴。展開「手勢與表情」還能試長按、順摸、逆摸與換裝。
+
+## 常見問題
+
+<details>
+<summary><strong>只裝 WDLANG.DAT 可以嗎？</strong></summary>
+
+它只提供三語字圖。首次安裝還需要韌體和基礎素材。若已在 WD21 上看到角色，切英文後仍有中文按鍵，才只需要補語言包。
+
+</details>
+
+<details>
+<summary><strong>為什麼不一起複製三個檔案？</strong></summary>
+
+原廠 USB 和 WD21 可編輯磁碟的處理方式不同。預放固定素材已通過模擬，尚未驗證原廠機完整傳送流程。請依上方順序操作，尤其不要在原廠磁碟預放自訂主題。
+
+</details>
+
+<details>
+<summary><strong>出現 Art rejected 或持續重啟怎麼辦？</strong></summary>
+
+拒收素材時先核對檔名、檔案大小與 SHA-256。仍在更新時維持供電。若持續重啟，停止傳送其他檔案，參考[安裝與復原](guide/FIRST-INSTALL.md)及 [OpenDM40 更新載入器說明](https://github.com/opendm40/opendm40/blob/main/docs/manual/README.md#install-a-file-from-the-update-loader)。請勿格式化或使用他人的校正備份。
+
+</details>
+
+## 開發與驗證
+
+[開發指南](guide/DEVELOPMENT.md) · [韌體](work/wd21fw/firmware) · [編輯器](work/wd21-studio) · [Pages 部署](guide/PAGES.md) · [驗證紀錄](guide/VERIFICATION.md) · [上游安裝手冊](https://github.com/opendm40/opendm40/blob/main/docs/manual/README.md#getting-started)
+
+測試包含 12 組啟動模擬、ARM 按鍵繪製、虛擬素材傳送及瀏覽器匯出。預覽讀值為示意，未驗證實際量測精度或電氣安全。回報問題時請提供機型、版本、重現步驟與遮蔽個資的截圖，請勿上傳序號、`INFO`、`DEBUG`、磁碟映像或校正備份。
+
+## 致謝與授權
+
+- GPT 白龍娘與 Claude 原角色設計出自 **[ZipZipPipe《AI娘化》](https://www.pixiv.net/artworks/148186519)**。使用或分享相關圖像與衍生作品時，**請保留署名，僅限非商用**。
+- 感謝 [OpenDM40](https://github.com/opendm40/opendm40) 的開發者。程式碼採 [MIT](LICENSE) 授權。角色、原廠點陣字型與其他字圖的使用範圍另見[素材及第三方聲明](NOTICE.md)。
