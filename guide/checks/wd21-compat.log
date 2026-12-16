@@ -1,0 +1,30 @@
+fw received by wd20, input 9df89990024f04a3296488f5caa33cd81f352cadfe7c4b787d29fcceb790f336
+PASS good on DM40WD21BIN, free clusters 3449
+PASS fragmented on DM40WD21BIN, free clusters 889
+PASS bad_crc on DM40WD21BIN, free clusters 3604
+PASS last_bad on DM40WD21BIN, free clusters 3604
+PASS chain on DM40WD21BIN, free clusters 3604
+PASS incomplete on DM40WD21BIN, free clusters 3604
+PASS last_missing on DM40WD21BIN, free clusters 3604
+PASS blocked on DM40WD21BIN, free clusters 3449
+PASS park on DM40WD21BIN, free clusters 3449
+PASS eject on DM40WD21BIN, free clusters 3449
+PASS full on DM40WD21BIN, free clusters 0
+PASS power_cut on DM40WD21BIN, free clusters 3604
+PASS decline on DM40WD21BIN, free clusters 3604
+PASS 13 virtual USB FAT transfer cases; simulated RAM disk, no MCU flash or boot.
+back received by wd21, input a6081b2d33546cb4e384685277bc98a37c38f811d4b30746310383482564f623
+PASS good on DM40WD20BIN, free clusters 3449
+PASS fragmented on DM40WD20BIN, free clusters 889
+PASS bad_crc on DM40WD20BIN, free clusters 3604
+PASS last_bad on DM40WD20BIN, free clusters 3604
+PASS chain on DM40WD20BIN, free clusters 3604
+PASS incomplete on DM40WD20BIN, free clusters 3604
+PASS last_missing on DM40WD20BIN, free clusters 3604
+PASS blocked on DM40WD20BIN, free clusters 3449
+PASS park on DM40WD20BIN, free clusters 3449
+PASS eject on DM40WD20BIN, free clusters 3449
+PASS full on DM40WD20BIN, free clusters 0
+PASS power_cut on DM40WD20BIN, free clusters 3604
+PASS decline on DM40WD20BIN, free clusters 3604
+PASS 13 virtual USB FAT transfer cases; simulated RAM disk, no MCU flash or boot.

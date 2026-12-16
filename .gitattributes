@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.bin binary
+*.BIN binary
+*.dat binary
+*.DAT binary
+*.ppm binary
+*.png binary
+*.zip binary
+/docs/index.html -diff

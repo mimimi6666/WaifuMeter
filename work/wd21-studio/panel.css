@@ -1,0 +1,42 @@
+.previewState{display:flex;align-items:center;justify-content:flex-end;gap:10px;color:var(--sub);font-size:13px;min-height:31px}
+#backMeter{padding:5px 11px;line-height:1.4;background:transparent;font-size:13px;color:var(--lav);border:1px solid var(--edge)}
+#backMeter::before{content:"←";font-family:system-ui}
+#backMeter:hover{background:var(--soft);border-color:var(--lav)}
+.unit .side{justify-content:space-around;padding:0 10% 0 0}
+.unit .side button{width:100%;height:23%;padding:0;display:flex;flex-direction:column;gap:5px;background:none;border:0;box-shadow:none;color:#d3d2dd;font:600 clamp(7px,.8vw,10px)/1 Arial;border-radius:7px;touch-action:manipulation}
+.unit .side button:hover:not(:disabled),.unit .side button:focus-visible{background:#ffffff15;color:#fff}
+.unit .side button:active:not(:disabled){box-shadow:inset 1px 2px 4px #0006;color:var(--mint)}
+.unit .side button:disabled{opacity:.42}
+#lcdKeys{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#lcdKeys button,#lcdKeys i{position:absolute;background:transparent;border:0;border-radius:6px;padding:0;margin:0;outline:none;pointer-events:none}
+#lcdKeys button:focus-visible,#lcdKeys i{background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 2px #ffffff95}
+#lcdKeys button:focus-visible{box-shadow:inset 0 0 0 2px #fff}
+#hint{line-height:1.65}
+@media(max-width:555px){
+ .previewBar{gap:6px;padding:10px}.previewBar .inline{font-size:13px;gap:7px}
+ .previewState{gap:7px;min-height:25px;font-size:11px}
+ #backMeter{font-size:11px;padding:5px;gap:3px}
+ .unit .side button{font-size:6px;gap:3px}
+ .unit .side button svg{width:13px;height:13px}
+}
+/* Keep the 16 poses together and the six blink pairs in reading order. */
+#actor #faces{grid-template-columns:repeat(12,minmax(0,1fr));gap:6px}
+#faces button{grid-column:span 3;aspect-ratio:1.32;border-radius:7px}
+#faces button:nth-child(n+17){grid-column:span 2;order:2;aspect-ratio:1.32}
+#faces:after{content:"眨眼差分";order:1;grid-column:1/-1;color:var(--sub);font-size:12px;margin:4px 0 1px}
+@media(min-width:791px) and (max-height:860px){
+ #actor #faces{gap:5px}
+ #faces button{max-height:55px}
+ #faces button:nth-child(n+17){max-height:38px}
+}
+@media(max-width:790px){
+ #actor #faces{grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+ #faces:after{display:none}
+ #actor #faces button:nth-child(n){grid-column:auto;aspect-ratio:1.18}
+}
+@media(max-width:440px){
+ #actor #faces{grid-template-columns:repeat(12,minmax(0,1fr))}
+ #actor #faces button:nth-child(n){grid-column:span 3;aspect-ratio:1.38}
+ #actor #faces button:nth-child(n+17){grid-column:span 2;aspect-ratio:1.22}
+ #faces:after{display:block}
+}

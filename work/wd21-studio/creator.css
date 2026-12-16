@@ -1,0 +1,46 @@
+#allDialog{--pad:clamp(14px,2vw,24px);width:min(94vw,900px);max-height:94dvh;overflow:auto;padding:0 var(--pad);background:var(--panel)}
+#allDialog>.heading{border-bottom:1px solid var(--edge);margin:0;padding:12px 0}
+.allGrid{display:grid;grid-template-columns:minmax(195px,.8fr) minmax(355px,1.18fr);gap:clamp(16px,2vw,30px);padding:16px 0;align-items:start}
+.allGrid>div{min-width:0}
+#allDialog h3{font-size:16px;color:var(--lav)}
+#allDialog button{font-size:13px;padding:8px 12px}
+#allDialog button.ghost{padding-inline:0}
+#allDialog #allCancel{padding:6px 10px}
+.allMap{text-align:center}.allMap canvas{width:min(34vh,310px);border-radius:7px;display:block;margin:0 auto 7px;cursor:crosshair;background:repeating-conic-gradient(#ffffff09 0 25%,transparent 0 50%) 0 0/14px 14px,var(--bg)}
+#allSize{white-space:pre-line;font-size:12px;line-height:1.5}
+#allReview{display:grid;gap:11px}
+#allReview .heading{margin-bottom:0}
+#allReview .heading button{font:22px/1 Consolas,monospace;padding:4px 12px}
+#allReview label,#allReview details{font-size:13px;color:var(--sub)}
+#allReview details{border-block:1px solid var(--edge);padding:10px 0}
+#allReview details summary{cursor:pointer;color:var(--ink);font-weight:600}
+#allReview details[open]{display:grid;gap:10px}
+#allReview details[open] summary{margin-bottom:3px}
+.cutopts,.allZoom,.allZoom>div,.labTools,.allFoot{display:flex;gap:10px;align-items:center}
+.allZoom{align-items:start;gap:16px}.allZoom #allHero{width:54%;max-width:255px;cursor:move;touch-action:none}
+.allZoom canvas{border-radius:9px;image-rendering:pixelated;width:100%}
+.allZoom>div{flex-direction:column;align-items:start;flex:1;gap:8px}
+#allCheck{min-height:1.6em}
+.allMove{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+#allReview input[type=number]{display:block;background:var(--bg);border:1px solid var(--edge);border-radius:7px;width:100%;padding:7px;margin-top:4px;color:var(--ink);font:15px/1.35 Consolas,monospace;cursor:text}
+#allReview #allTop{display:inline-block;width:71px}
+.cutopts,.labTools{flex-wrap:wrap}.cutopts label{display:flex;align-items:center;gap:5px}.cutopts input[type=range]{max-width:100px}.cutopts select{max-width:170px;font-size:13px}
+#allReview>.labTools{gap:5px 16px}#allReview>.labTools button+label{margin-left:auto}
+#allWarning:empty{display:none}#allWarning{color:var(--lav)}
+.allFoot{position:sticky;bottom:0;background:var(--panel);padding:12px 0;border-top:1px solid var(--edge);justify-content:flex-end}
+.allFoot p{margin-right:auto}
+@media(max-height:830px) and (min-width:711px){
+ .allZoom #allHero{max-width:clamp(163px,26vh,217px)}
+ .allZoom>div{display:grid;grid-template-columns:auto 1fr;gap:3px 7px;justify-items:start}
+ .allZoom>div label{grid-column:1/-1}
+ .allZoom #allFace{width:min(24vh,165px);grid-column:1/-1}
+ #allReview{gap:7px}#allReview details{padding:7px 0}
+ #allDialog>.heading,.allFoot{padding-block:8px}.allGrid{padding:12px 0}
+}
+@media(max-width:710px){
+ .allGrid{grid-template-columns:minmax(0,1fr);gap:13px}.allMap{display:flex;align-items:center;justify-content:center;gap:10px}.allMap canvas{width:min(45%,165px);margin:0}.allMap p{max-width:145px}
+ .allZoom #allHero{width:51%}.allZoom{gap:9px}.allZoom>div{gap:3px}.allMove{gap:5px}#allDialog button{padding:7px 9px}
+ .allFoot{gap:7px}.allFoot p{font-size:12px;max-width:155px}.allFoot button{flex-shrink:0}
+ #allReview>.labTools{gap:5px 10px}
+}
+@media(max-width:410px){.allFoot p{display:none}.allFoot button{flex:1}#allReview>.labTools button+label{margin-left:0}.allMap canvas{width:48%}#allSize{font-size:11px}}

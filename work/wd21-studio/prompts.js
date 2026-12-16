@@ -1,0 +1,14 @@
+// Localize the instructions only. Every language uses the same atlas geometry.
+function kitPrompt(lang,file,source){
+ if(lang==='zh-Hant')return source
+ const en=lang==='en'
+ if(file==='Prompt-Pet.txt')return en?
+  'Use the supplied companion and the layout in Pet-Pair.png. Return a single transparent 1536 × 576 PNG with two adjacent 768 × 576 frames. Left frame eyes open, right frame eyes closed. Change only the eyelids. Keep the same outline, pose, position and lighting. Each frame should use a 24 × 18 pixel-art grid with 32 × 32 blocks and up to 15 visible colors. Keep the background transparent. Omit checkerboards, borders, grid lines, shadows, text and decorations.':
+  '请根据我提供的伙伴角色和 Pet-Pair.png 的布局，输出一张 1536 × 576 的透明 PNG。左右两帧无缝相接，每帧 768 × 576。左边睁眼，右边闭眼。只改变眼皮，保持轮廓、姿势、位置和光影完全一致。每帧按 24 × 18 像素网格绘制，每个色块 32 × 32，每帧最多 15 种可见颜色。背景透明，请勿添加棋盘格、边框、网格线、阴影、文字或装饰。'
+ if(file!=='Prompt-All.txt')return source
+ const key=source.includes('#00FF00')?'#00FF00':'#FF00FF'
+ const order=Array.from({length:7},(_,r)=>(en?'Row '+(r+1):'第 '+(r+1)+' 行')+'  '+Array.from({length:4},(_,j)=>preferences.translate(faceLabel(4*r+j))).join(' / ')).join('\n')
+ return en?
+  'Use the supplied portrait as the character reference. Match the layout in AI-All.png. Output one full-bleed portrait PNG at 1152 × 2144 or an exact multiple. Omit text, numbers, gutters, borders, watermarks and grid lines.\n\nTop section, 1152 × 576. Two adjacent 576 × 576 half-body portraits. A in the default outfit on the left, H in the second outfit on the right. Match head, accessories, view angle, features and shoulder height. Fill the background with solid '+key+' without shadows or gradients. Avoid that color along the silhouette. In each tile the face rectangle begins at x=229.5, y=195.75 from the top left and measures 162 × 126. Fit eyebrows, eyes, nose and mouth inside. Omit the rectangle outline.\n\nStarting at y=576, make 4 columns and 7 rows of 288 × 224 facial crops. Enlarge only the specified rectangle to fill each tile, including hair and skin up to the edges. Match pose, hair, outline and lighting. Vary only brows, eyes, mouth and blush. Match A and H to their portraits. Use A for the rest. Use the following order without drawing labels.\n'+order+'\nFor paired frames, 1 is half closed and 2 is closed. Preserve the matching mouth. I and J are the half and closed blinks of A.':
+  '以我提供的角色为原型，按 AI-All.png 的布局制作一张铺满画布的竖版 PNG，尺寸 1152 × 2144 或严格等比放大。请勿添加文字、编号、间距、边框、水印或网格线。\n\n上方 1152 × 576，左右两张半身像各 576 × 576。左侧为 A 日常服，右侧为 H 第二套服装。两张图的头部、配饰、角度、五官比例和肩膀高度对齐。背景填满纯色 '+key+'，没有阴影或渐变，轮廓处避免同色。每格的脸部区域从左上角 x=229.5、y=195.75 开始，宽 162、高 126。眉眼、鼻子和嘴巴都在范围内，请勿画出框线。\n\n下方从 y=576 开始排列 4 列 × 7 行，每格 288 × 224。仅放大上述脸部矩形铺满整格，发丝和皮肤延伸至边缘。保持轮廓、头发、角度和光影一致，只调整眉眼、嘴巴和脸红。A 和 H 分别与上方两张图一致，其他以 A 为基础。请按以下顺序排列，不要在图上标注。\n'+order+'\n同一字母后缀 1 表示半闭眼，2 表示闭眼，保持相应嘴型。I、J 是 A 的半闭眼和闭眼。'
+}

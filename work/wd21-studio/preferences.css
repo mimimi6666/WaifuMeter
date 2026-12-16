@@ -1,0 +1,90 @@
+.preferences,.choice{display:flex;align-items:center}
+.preferences{gap:10px;margin-right:auto;margin-left:clamp(8px,2.2vw,35px)}
+.choice{height:39px;border-radius:9px;border:1px solid var(--edge);background:#ffffff04;color:#c4c2e4;position:relative;cursor:pointer}
+.choice>span,.choice>svg{position:absolute;left:12px;font-size:13px;pointer-events:none}
+.choice:after{content:'';width:6px;height:6px;border-right:1.6px solid #c9c7eb;border-bottom:1.6px solid #c9c7eb;transform:rotate(45deg);position:absolute;top:calc(50% - 5px);right:13px;pointer-events:none}
+.choice select{height:100%;font-size:14px;appearance:none;background:transparent;padding:0 30px 0 39px;border:none;font-weight:600}
+.choice select:hover{background:#9483f51a}
+.choice select option{background:#23243a;color:var(--ink)}
+#modelSelect{padding-left:49px}
+:lang(en) #modelSelect{padding-left:60px}
+#modelInfo{display:flex;align-items:center;justify-content:space-between;gap:12px;border-block:1px solid #51405a;background:#2c253c;color:#ffdaad;line-height:1.55;padding:7px 20px;font-size:13px}
+#modelTag{font-family:Consolas,monospace}
+#modelInfo+.surround{padding-block:clamp(16px,2.6vh,28px)}
+#setup{flex-shrink:0;background:transparent;color:var(--ink);border-color:#76617d;font-size:13px;padding:5px 10px}
+#setup:hover,#setup:focus-visible{background:#473b58;border-color:var(--lav)}
+#langGuide,#how{width:min(94vw,495px);padding:22px 24px;overflow-wrap:anywhere;max-height:90dvh}
+#langGuide form,#how form{gap:0}
+#langGuide .heading,#how .heading{margin:0 0 4px}
+#langGuide .ghost,#how .ghost{margin-right:-6px;width:34px;height:34px;padding:0;justify-content:center}
+#langGuide p{color:var(--sub);font-size:14px}
+#langGuide ol{list-style:none;counter-reset:guide;margin:20px 0;padding:0;display:grid;gap:14px}
+#langGuide li{position:relative;padding-inline-start:37px;margin:0;font-size:15px;line-height:1.65;counter-increment:guide}
+#langGuide li::before{content:counter(guide);position:absolute;left:0;top:0;width:25px;height:25px;display:grid;place-items:center;background:#373253;color:#dbd1ff;border-radius:50%;font-size:13px;font-weight:700}
+#langGuide .switchPath{border-top:1px solid var(--edge);padding-top:15px;display:flex;gap:5px 14px;align-items:center;flex-wrap:wrap;font-size:14px}
+#langGuide .switchPath strong{color:var(--mint)}
+#how{width:min(94vw,540px)}
+#how .heading{margin-bottom:12px}
+#how details{border-top:1px solid var(--edge)}
+#how summary{cursor:pointer;padding:13px 0;font-size:15px;font-weight:600}
+#how summary::marker,#how li::marker{color:var(--lav)}
+#how summary:hover,#how details[open]>summary{color:var(--lav)}
+#how ul{padding:0 0 2px 20px;margin:0 0 14px;font-size:14px;line-height:1.65;color:#d8d6eb}
+#how details:last-of-type:not([open]) summary{padding-bottom:2px}
+@media(max-width:610px){
+ #modelInfo{padding:7px 12px;font-size:12px;gap:8px}
+ #setup{font-size:12px;padding:5px 8px}
+ #langGuide,#how{padding:16px}
+ #langGuide li{padding-inline-start:32px;font-size:14px}
+ #langGuide li::before{width:22px;height:22px}
+ #langGuide ol{margin:16px 0;gap:12px}
+}
+html[lang=en] #movesGrid button span{white-space:normal;line-height:1.15}
+@media(max-width:360px){html[lang=en] #movesGrid canvas{width:26px;height:20px}html[lang=en] #movesGrid button{font-size:11px}}
+html[lang=en] #faces:after{content:"Blink frames"}
+html[lang=zh-Hans] #faces:after{content:"眨眼差分"}
+html[lang=en] :is(button,summary,nav button,.heading h2){letter-spacing:0}
+html[lang=en] #presets button{font-size:13px;line-height:1.2;text-align:left}
+html[lang=en] :is(.labActions,.sheetTools,.hitFoot,.stageFoot,.moveEdit,.tileTools,.allFoot,.previewBar,.labTabs){flex-wrap:wrap}
+html[lang=en] .under span,html[lang=en] #reaction{line-height:1.4}
+html[lang=en] #undo{white-space:nowrap}
+html[lang=en] #notice{overflow-wrap:anywhere}
+html[lang=en] .allFoot p{flex:1 1 175px}
+@media(max-width:1000px){
+ .preferences{margin-left:0;gap:6px}
+ .choice select{font-size:13px}
+ .tools button{padding-inline:10px}
+ html[lang=en] #examples>span{display:none}
+}
+@media(max-width:880px){
+ .top{display:grid;grid-template-columns:minmax(0,1fr) auto;row-gap:9px}
+ .brand{grid-row:1/3}
+ .tools,.preferences{justify-content:flex-end;margin:0}
+ .choice{height:34px}
+ html[lang=en] .stageFoot{gap:4px 10px}
+ html[lang=en] #response{flex-wrap:wrap;gap:4px}
+ html[lang=en] .navRow{flex-wrap:wrap}
+}
+@media(max-width:610px){
+ .top{display:flex;flex-direction:column;padding:12px 0 10px;gap:9px}
+ .brand div{display:flex;align-items:center;gap:12px}
+ .tools,.preferences{width:100%;gap:8px}
+ .tools button,.choice{flex:1 1 auto;justify-content:center}
+ .choice select{width:100%;text-align:center}
+ .choice>span{font-size:12px}
+ html[lang=en] #presets button{font-size:12px}
+ html[lang=en] #examples>span{display:inline}
+ html[lang=en] .previewState{flex-wrap:wrap;justify-content:flex-end;min-width:0}
+ html[lang=en] .tools button{font-size:12px;padding-inline:6px}
+ html[lang=en] :is(.allFoot p, .labTabs select){flex-basis:100%}
+}
+@media(max-width:390px){
+ html[lang=en] #examples>span,html[lang=en] #presets i span:first-child{display:none}
+ .choice>span,.choice>svg{left:9px}
+ .choice select{padding-inline:30px 21px}
+ #modelSelect{padding-left:38px}
+ :lang(en) #modelSelect{padding-left:50px}
+ .choice:after{right:10px}
+ html[lang=en] .tools button svg{display:none}
+ html[lang=en] .labTabs button{padding-inline:6px;font-size:12px}
+}

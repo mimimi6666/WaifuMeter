@@ -1,0 +1,41 @@
+<dialog id="allDialog" aria-labelledby="allTitle">
+ <div class="heading"><h2 id="allTitle">調整角色</h2><button id="allCancel" class="ghost" aria-label="取消本次調整">✕</button></div>
+ <div class="allGrid">
+  <div class="allMap">
+   <canvas id="allAtlas" width="576" height="1072" aria-label="上方兩套服裝，下方 28 格表情，點選切換"></canvas>
+   <div class="mapFoot"><p id="allSize"></p><label><input type="checkbox" id="allOriginal"> 對照原圖</label></div>
+  </div>
+  <div id="allReview">
+   <div class="heading"><h3 id="allName"></h3><div class="labTools"><button id="allPrev" aria-label="上一格">‹</button><button id="allNext" aria-label="下一格">›</button></div></div>
+   <div class="allZoom">
+    <canvas id="allHero" width="512" height="512" aria-label="拖曳微調位置"></canvas>
+    <div><canvas id="allFace" width="288" height="224" aria-label="臉部放大預覽"></canvas>
+     <label><input type="checkbox" id="allLine" checked> 顯示臉部框</label>
+     <label><input type="checkbox" id="allAlt"> 換底色檢查</label>
+     <button class="ghost" id="allFlag">檢查下一格</button>
+    </div>
+   </div>
+   <p id="allCheck"></p>
+   <div class="allMove">
+    <label>水平 <input id="allX" type="number" min="-100" max="100"></label>
+    <label>垂直 <input id="allY" type="number" min="-100" max="100"></label>
+    <label>大小 % <input id="allScale" type="number" min="50" max="180"></label>
+    <label>旋轉 ° <input id="allAngle" type="number" min="-25" max="25"></label>
+   </div>
+   <div class="labTools"><button id="allReset" class="ghost">本格歸零</button><button id="allAlign" class="ghost">重新對位表情</button><label><input type="checkbox" id="allSeam" checked> 柔化接縫</label></div>
+   <details id="allAdvanced">
+    <summary>去背與裁切 <span id="matteState"></span></summary>
+    <div class="cutopts">
+     <label>去背 <select id="allMatte" aria-label="整張去背方式"><option value="auto">自動辨認綠／洋紅</option><option value="green">綠幕</option><option value="pink">洋紅</option><option value="edge">取四周底色</option><option value="none">保留原圖</option></select></label>
+     <label>空隙 <select id="allGaps"><option value="smart">智慧清理</option><option value="edge">只去外圍</option><option value="all">全部同色</option></select></label>
+    </div>
+    <label class="tolerance">容差 <input id="allTol" type="range" min="5" max="115" value="52"><output id="tolVal" for="allTol">52</output></label>
+    <p id="allMatteNote"></p><p id="allMatteHelp"></p>
+    <div class="labTools"><label><input type="checkbox" id="allSmart" checked> 尋找分隔線</label><label>分界微調 <input id="allTop" type="number" min="-100" max="100" value="0"> px</label></div>
+   </details>
+   <div class="labTools"><label><input type="checkbox" id="allHome" checked> 更新主頁底圖</label><label><input type="checkbox" id="allMark" checked> 更新示波浮水印</label></div>
+   <p id="allWarning" role="status"></p>
+  </div>
+ </div>
+ <div class="allFoot"><p>套用後，這個分頁會保留原圖和調整設定。</p><button id="allDiscard">取消</button><button class="main" id="allApply">套用變更</button></div>
+</dialog>

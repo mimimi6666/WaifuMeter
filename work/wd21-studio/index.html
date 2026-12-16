@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-Hant" data-touch="18">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'">
+<title>WaifuMeter · DM40A 主題編輯器 · WD21</title>
+<meta name="application-name" content="WaifuMeter">
+<meta name="description" content="用 WaifuMeter 編輯 DM40A、DM40B、DM40C 的互動角色、表情、觸摸區與配色，在瀏覽器預覽並匯出 WDSKIN.DAT。">
+<meta name="theme-color" content="#181a33">
+<!--ICON-->
+<style>/*STYLES*/</style>
+</head>
+<body>
+<header><div class="wrap top">
+ <div class="brand">
+  <svg class="crest" viewBox="0 0 60 60" width="51" height="51" fill="none" aria-hidden="true">
+   <defs><linearGradient id="ice" x2=".9" y2="1"><stop stop-color="#fbf8ff"/><stop offset=".64" stop-color="#d4c0ff"/><stop offset="1" stop-color="#897ee7"/></linearGradient></defs>
+   <path d="M31 3a26 26 0 1 0 26 30A24 24 0 0 1 31 3Z" fill="url(#ice)" opacity=".65"/>
+   <path d="M16 43q2-10 12-14l-5-8-1-9q4 9 12 11l9-5-3 7 9-1-5 5 9 5-7 5-6-4-4 4 1 6-5-2-1 7-5-3-5 1z" fill="url(#ice)" transform="translate(62 -3) scale(-1 1)"/>
+   <path d="m18 26 7 2-3 2zM21 34l6-3 5 4-7-1zM31 39q5-11 12-10-3-3-9-1l7-4q-8 0-14 6 4 2 4 9Z" fill="#211d3e"/>
+   <path d="m46 3 1.7 6.3L53 11l-5.3 1.7L46 19l-1.7-6.3L39 11l5.3-1.7zM13 10l1.2 3.8L18 15l-3.8 1.2L13 20l-1.2-3.8L8 15l3.8-1.2z" fill="#b3eeff"/>
+   <path d="M11 32C3 46 19 58 38 51q13-5 15-14" stroke="#f4efff" stroke-linecap="round" stroke-width="1.5"/>
+  </svg><div><h1>Waifu<span>Meter</span></h1><small>DM40　/　WD21</small></div></div>
+ <div class="preferences">
+  <label class="choice"><span>機型</span>
+   <select id="modelSelect" aria-label="預覽機型" aria-describedby="modelInfo">
+    <option>DM40A</option><option>DM40B</option><option>DM40C</option>
+   </select>
+  </label>
+  <label class="choice">
+   <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M2 12h20"/></svg>
+   <span class="siteLabel">網頁</span><select id="langSelect" aria-label="編輯器語言" translate="no">
+    <option value="zh-Hant" lang="zh-Hant">繁體中文</option>
+    <option value="zh-Hans" lang="zh-Hans">简体中文</option>
+    <option value="en" lang="en">English</option>
+   </select>
+  </label>
+ </div>
+ <div class="tools"><button id="open"><i data-i="folder"></i>開啟素材包</button><button id="save" class="main"><i data-i="download"></i>匯出 WDSKIN.DAT</button></div>
+</div></header>
+<main class="wrap">
+ <div class="navRow"><nav aria-label="編輯區" id="nav">
+  <button data-tab="actor" aria-pressed="true"><i data-i="face"></i>角色動畫</button>
+  <button data-tab="tone"><i data-i="palette"></i>介面配色</button>
+  <button data-tab="home"><i data-i="image"></i>主頁底圖</button>
+  <button data-tab="scope"><i data-i="wave"></i>示波浮水印</button>
+ </nav>
+  <div id="examples" role="group" aria-label="載入角色範本">
+   <span>角色範本</span>
+   <button id="reset" title="載入白龍娘與月光白龍配色，可復原"><canvas width="72" height="56" aria-hidden="true"></canvas>白龍娘</button>
+   <button id="reloadClaude" title="載入 Claude 與橙花書房配色，可復原"><canvas width="72" height="56" aria-hidden="true"></canvas>Claude</button>
+  </div>
+ </div>
+ <section id="lesson" aria-label="第一次做主題" hidden>
+ <div class="count"><span id="step">01 / 05</span><div class="steps" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></div>
+ <div class="instruction" aria-live="polite"><h2 id="instruction">準備素材…</h2><p id="directions">第一次做主題</p></div>
+ <div class="inline"><button id="prev" class="ghost">上一步</button><button id="next">下一步</button></div>
+ <button class="ghost" id="dismiss" aria-label="關閉教學" title="關閉教學，保留編輯">✕</button>
+</section>
+ <div class="layout">
+  <section id="stage">
+   <div class="previewBar">
+    <div class="inline"><span class="pulse"></span><strong>即時預覽</strong></div>
+    <div class="previewState"><span id="pageName" role="status"></span><button id="backMeter" hidden>返回萬用表</button></div>
+   </div>
+   <div id="modelInfo">
+    <div class="meterChoices" role="group" aria-label="儀器語言" aria-describedby="meterPolicy">
+     <strong>儀器語言</strong>
+     <div class="meterPills">
+      <button type="button" data-meter-lang="0" aria-pressed="true">不變</button>
+      <button type="button" data-meter-lang="1" lang="zh-Hant" translate="no" aria-pressed="false">繁中</button>
+      <button type="button" data-meter-lang="2" lang="zh-Hans" translate="no" aria-pressed="false">简中</button>
+      <button type="button" data-meter-lang="3" lang="en" translate="no" aria-pressed="false">English</button>
+     </div>
+    </div>
+    <div class="packActions"><button id="meterPack" type="button" title="下載 WDLANG.DAT，三種語言共用，884 KiB" disabled><i data-i="download"></i>下載語言包</button><button id="setup" type="button" aria-controls="langGuide" aria-haspopup="dialog">安裝說明</button></div>
+    <div id="meterPolicy" role="status"><span id="meterKeep">預覽跟隨網頁語言，匯出時保留機身設定。</span><span id="meterSet" hidden>WD19 在機身切換，WD20、WD21 匯入主題時套用。</span></div>
+   </div>
+   <div class="surround">
+    <div class="unit">
+     <div class="bezel"><b>OPEN<span>DM40</span></b><small id="bezelModel">DM40A</small></div>
+     <div class="glass">
+      <div class="side" aria-label="模擬機身按鍵"><button id="keyMenu" aria-label="MENU 主頁"><i data-i="home"></i>MENU</button><button id="keyRun" aria-label="RUN 保持或解除"><i data-i="play"></i>RUN</button><button id="keyAuto" aria-label="AUTO 自動量程"><i data-i="auto"></i>AUTO</button><button id="keyMF" aria-label="MF 切換雙顯"><i data-i="grid"></i>MF</button></div>
+      <div class="screen"><span id="tapTarget" hidden aria-hidden="true"></span><canvas width="480" height="320" id="lcd" aria-label="480 × 320 模擬面板"></canvas><div id="lcdKeys" role="group" aria-label="預覽螢幕按鍵"></div><div id="busy">正在載入本機素材…</div></div>
+     </div>
+    </div>
+   </div>
+   <div class="stageFoot">
+    <div class="inline" id="response" role="status"><b id="costume"></b><span id="reaction"></span></div>
+    <label class="inline" id="guidebox"><input type="checkbox" id="guides">對位框</label>
+    <button class="ghost" id="play" aria-label="播放或暫停動作">暫停動作</button>
+   </div>
+   <div class="under"><span id="hint"></span><button id="undo" class="ghost" disabled>復原上一步</button></div>
+  </section>
+  <aside>
+   <section id="actor" class="panel">
+    <div class="heading"><h2>角色動畫</h2><small id="frameCount"></small></div>
+    <div class="segment"><button data-slot="0" aria-pressed="true">日常立繪</button><button data-slot="1" aria-pressed="false">第二套立繪</button></div>
+    <div class="row"><label for="amp">呼吸幅度</label><output id="ampValue"></output></div><input type="range" min="0" max="4" step="1" id="amp">
+    <details id="moves">
+     <summary>手勢與表情 <span>展開試玩</span></summary>
+     <p>在螢幕上直接摸角色，或點下方示範。順摸從頭頂斜滑到髮尾，逆摸反向滑動。</p>
+     <div id="movesGrid"></div>
+     <div class="moveEdit"><span id="moveNote"></span><button type="button" id="editMove">編輯表情</button></div>
+     <p>兩套立繪共用表情。編輯單格會影響所有使用它的手勢，眨眼格需另行替換。手勢規則由韌體決定。</p>
+    </details>
+    <hr>
+    <div class="row"><h3>表情預覽</h3><strong id="faceName"></strong></div>
+    <div id="faces"></div>
+    <div class="labNav"><a href="#templates">角色編輯與範本 ↓</a><a href="#petLab">小寵物 ↓</a></div>
+   </section>
+   <section id="tone" class="panel" hidden>
+    <div class="heading"><h2>介面配色</h2><small id="schemeName"></small></div>
+    <div id="presets" role="group" aria-label="預設配色"></div><div class="row colorTitle"><h3>自訂色彩</h3><small>RGB565</small></div>
+    <div id="roles"></div>
+    <div class="note" id="contrast" aria-live="polite"></div>
+    <p>警告和通道保留原有識別色。儀器會以 RGB565 顯示，色碼已換算成實際可用的顏色。</p>
+   </section>
+   <section id="home" class="panel" hidden>
+    <div class="heading"><h2>主頁底圖</h2><small>480 × 320 px</small></div>
+    <canvas id="homeThumb" class="wide" width="480" height="320" aria-label="主頁縮圖"></canvas>
+    <div class="actions"><button id="homeIn"><i data-i="upload"></i>匯入底圖</button><button id="useActor">用日常立繪</button></div>
+    <div class="row"><label for="shade">左側暗化</label><output id="shadeValue"></output></div><input type="range" id="shade" min="0" max="100" step="5">
+    <p>主頁圖會放在導覽按鈕下方，固定保留選單字樣和觸控位置。建議把主角擺在畫面右側。</p>
+    <div class="row"><button class="ghost" id="origHome">還原白龍主頁</button><button id="homeEdit" hidden>調整圖片</button></div>
+   </section>
+   <section id="scope" class="panel" hidden>
+    <div class="heading"><h2>示波浮水印</h2><small>60 × 40 · 16 階</small></div>
+    <canvas id="markThumb" class="wide pixel" width="60" height="40" aria-label="浮水印灰階圖"></canvas>
+    <div class="actions"><button id="markIn"><i data-i="upload"></i>匯入圖案</button><button id="markActor">用日常立繪</button></div>
+    <div class="row"><label for="fade">顯示強度</label><output id="fadeValue"></output></div><input type="range" id="fade" min="0" max="10" step="1">
+    <p>浮水印跟著介面強調色，出現在示波器、雙顯與功率趨勢圖。波形與格線保持在上層，強度調到 0 即可關閉。</p>
+    <div class="row"><button class="ghost" id="origMark">還原白龍浮水印</button><button id="markEdit" hidden>調整圖片</button></div>
+   </section>
+  </aside>
+ </div>
+ <!--LAB-->
+ <section id="petLab"></section>
+ <footer><div><b>WD21</b>　角色與配色相容 WD13　·　離線編輯</div>
+  <div id="artCredit"><span>白龍娘與 Claude 原設計</span> <a href="https://www.pixiv.net/artworks/148186519" target="_blank" rel="noopener noreferrer" translate="no">ZipZipPipe</a> <span>· 需署名，僅限非商用</span></div>
+  <div class="inline"><button class="ghost" id="replay">操作教學</button><button class="ghost" id="help" aria-haspopup="dialog" aria-controls="how">使用說明</button></div></footer>
+</main>
+<input type="file" hidden id="file">
+<dialog id="crop">
+ <form method="dialog"><div class="heading"><h2 id="cropTitle">調整位置</h2><button class="ghost" value="cancel" aria-label="關閉">✕</button></div>
+ <canvas id="cropper" width="256" height="256" tabindex="0" aria-label="拖曳或使用方向鍵微調，每次一像素"></canvas>
+ <div class="row"><span>拖曳圖片移動位置</span><button type="button" class="ghost" id="fit">置中</button></div>
+ <label for="zoom">縮放</label><input type="range" id="zoom" min="0.1" max="6" step="0.01" value="1">
+ <div class="actions"><button value="cancel">取消</button><button class="main" id="apply" value="ok">套用</button></div></form>
+</dialog>
+<dialog id="langGuide" aria-labelledby="langGuideTitle">
+ <form method="dialog">
+  <div class="heading"><h2 id="langGuideTitle">安裝語言包</h2><button class="ghost" aria-label="關閉">✕</button></div>
+  <p>三種語言共用一個檔案，安裝一次即可。</p>
+  <ol>
+   <li>在機身「設定 → 其他 → USB 磁碟」選「電腦可編輯」，保持開機並重新插拔 USB。</li>
+   <li>將下載的 WDLANG.DAT 單獨複製到儀器磁碟根目錄。</li>
+   <li>看到儲存成功提示後，安全退出磁碟，拔線再重開機。</li>
+  </ol>
+  <div class="switchPath"><strong>切換語言</strong><span>設定 → 其他 → 語言</span></div>
+ </form>
+</dialog>
+<dialog id="how" aria-labelledby="helpTitle">
+ <form method="dialog">
+  <div class="heading"><h2 id="helpTitle">WaifuMeter 使用說明</h2><button class="ghost" aria-label="關閉">✕</button></div>
+  <details name="helpTopic"><summary>安裝與更換主題</summary>
+   <ul><li>首次安裝角色需先傳 WDANIM.DAT。已有角色時，只需匯出並傳送 WDSKIN.DAT。</li>
+    <li>在「設定 → 其他 → USB 磁碟」選「電腦可編輯」，保持開機並重接 USB。每次只複製一個 DAT 到磁碟根目錄。</li>
+    <li>看到儲存成功提示後，安全退出磁碟，拔線再重開機。</li>
+    <li>先選「儀器語言」查看效果。WD20 和 WD21 會在成功匯入 WDSKIN.DAT 時套用所選語言一次。選「不變」會保留機身設定，預覽跟著網頁語言。WD19 請直接在機身切換。</li></ul>
+  </details>
+  <details name="helpTopic"><summary>預覽與切換檔位</summary>
+   <ul><li>點螢幕上方頁籤換頁，底部七鍵切換檔位。連點 V、A 或 W 切換模式。點量程換範圍，點「保持」或 RUN 暫停讀值。機身 MENU 開啟主頁，示波器右側 DMM 切換雙顯。</li>
+    <li>上方的網頁語言只影響編輯器與範本提示詞。機型選單控制外框和主頁的型號。預覽使用模擬讀值，個別警告畫面沿用原圖。</li>
+    <li>主頁可載入整張靜態圖，示波浮水印可獨立換圖與淡化。匯入後可按「調整圖片」修改裁切。讀值、狀態及波形皆為示意，配色與壓縮效果以實機為準。</li></ul>
+  </details>
+  <details name="helpTopic"><summary>角色範本與去背</summary>
+   <ul><li>開啟時顯示白龍娘和「月光白龍」。點上方角色範本可以切換至 Claude 和「橙花書房」，也可切回白龍娘。若要保留自訂素材，先匯出 DAT。</li>
+    <li>在下方「角色編輯」點「下載範本」取得整張 PNG，或選「精簡模板包」一起下載 AI 提示詞。綠色衣服可改用洋紅幕。完成後按「匯入整張圖」，檢查臉部位置再套用。</li>
+    <li>自動去背會辨認綠幕與洋紅幕，並清理髮絲間的空隙。若飾品也被去掉，改用「只去外圍」。若仍有殘色，可選「全部同色」並查看兩套服裝。</li>
+    <li>按「繼續編輯」可再調整立繪、表情與去背。原圖與設定只保留到離開網頁。重開 DAT 可從成品繼續調整，請另存原始圖片。</li></ul>
+  </details>
+  <details name="helpTopic"><summary>表情與眨眼</summary>
+   <ul><li>點「手勢與表情」可試玩，點「編輯」可前往對應表情。可單獨微調或替換選取的一格。</li>
+    <li>表情圖集是 4 欄 × 7 列，每格 72 × 56。前 16 格為 A 到 P，後 12 格為 B、E、F、M、N、O 各自的半閉眼與閉眼。透明處會保留底圖。</li></ul>
+  </details>
+  <details name="helpTopic"><summary>觸摸區、換裝與小夥伴</summary>
+   <ul><li>進入「觸摸區」，直接在立繪上移動 E、N 兩框，用方向鍵微移，Shift 加方向鍵縮放，拖曳右下角調整大小，完成後按「套用觸摸區」。三秒內各點一次兩側可召喚小寵物。單張寵物圖需 WD14，雙格眨眼和調整觸摸區需 WD15 以上。</li>
+    <li>WD17 起，點「最大」讀值右邊的衣架換裝，右下角的暫停鍵可保持讀值。WD18 起，觸摸區往下延伸至 Y 254，會避開保持鍵。WD17 的下限為 Y 200，若套用範圍超出，實機會改用預設兩框。</li>
+    <li>「隨身小夥伴」下方可下載雙格範本。左格睜眼，右格閉眼。精簡模板包附 AI 提示詞，畫好後用「匯入雙格圖」一次套用。</li></ul>
+  </details>
+ </form>
+</dialog>
+<div role="status" id="notice" hidden></div>
+<script id="assets" type="application/octet-stream">PACKED_DATA</script>
+<script>/*JAVASCRIPT*/</script>
+</body></html>

@@ -1,0 +1,16 @@
+#lesson{display:flex;align-items:center;position:relative;gap:21px;padding:15px 20px;background:linear-gradient(110deg,#312848,#222339 73%);border:1px solid #504364;border-radius:15px;margin-bottom:16px}
+#lesson .count{min-width:88px}
+#lesson .instruction{flex:1}
+#lesson h2{font-size:16px;color:#e7dfff;line-height:1.55}
+#lesson p{font-size:14px;color:#d5cfe5}
+#lesson .inline{gap:20px;flex-shrink:0}
+#step{font:600 13px/1.4 Consolas,monospace;color:#e7dfff;letter-spacing:.08em}
+.steps{display:flex;gap:3px;margin-top:6px}
+.steps i{height:4px;width:15px;border-radius:8px;background:#524e76}
+.steps .past{background:#c1aeff}.done .steps .past{background:#97e0c3}
+#lesson.done h2,#lesson.done #step{color:#a6efd5}
+#tapTarget{pointer-events:none;position:absolute;left:79.8%;top:14.85%;width:9.2%;aspect-ratio:1;border-radius:50%;border:2px solid #ffe8b5;box-shadow:0 0 0 4px #fff0d544,0 0 0 1px #1e080866 inset;z-index:1}
+.guideGlow{outline:2px solid #d4bfff!important;outline-offset:3px}#lcd{cursor:pointer}
+
+#lesson .inline{gap:12px}#dismiss{color:var(--sub);padding:5px}#next{background:var(--lav);color:#251936}
+@media(max-width:790px){#lesson{gap:8px;padding:14px;flex-wrap:wrap}#lesson .instruction{flex-basis:100%;order:4}#lesson .inline{margin-left:auto}#lesson p{font-size:13px}#lesson h2{font-size:14px}}

@@ -1,0 +1,25 @@
+Offline ARM reset-to-USB-init and linked Settings touch handlers. Synthetic records, settings and FAT16.
+No bootloader, physical touch/USB, analog or hardware test.
+DM40WD21.BIN 9df89990024f04a3296488f5caa33cd81f352cadfe7c4b787d29fcceb790f336
+WDLANG.DAT e9132939f830ef0d756bf41af26fe80852fa8be5de47a972f83e1bf7b57ff2ef
+lower.dat 961380df9f17dae82a202902645e273d0bac0fda3855e237d28c119955b611a3
+PASS A dual saved=0 TW → CN → EN → TW [0, 1, 2, 0]
+PASS B read back cn after cold restart from actual simulated save
+PASS B frag saved=0 TW → CN → EN → TW [0, 1, 2, 0]
+PASS C read back en after cold restart from actual simulated save
+PASS C pack saved=0 TW → CN → EN → TW [0, 1, 2, 0]
+PASS A legacy saved=0 old → EN → old [0, 2, 0]
+PASS B legacycn saved=1 EN → old → EN [1, 0, 2]
+PASS C bad saved=0 old → EN → old [0, 2, 0]
+PASS A short saved=0 old → EN → old [0, 2, 0]
+PASS B absent saved=0 EN → EN [0, 2]
+PASS C damaged saved=0 EN → EN [0, 2]
+PASS A unknown saved=0 skin and WDLANG skipped
+PASS B badversion saved=0 skin and WDLANG skipped
+PASS C badcrc saved=0 skin and WDLANG skipped
+PASS A base saved=0 TW → CN → EN → TW [0, 1, 2, 0]
+PASS B fresh saved=0 no art: stock UI, USB init
+PASS C langonly saved=0 no art: stock UI, USB init
+PASS C pref3 saved=3 TW → CN → EN → TW [0, 1, 2, 0]
+PASS 18 ARM boots. Same A/B/C themed frames, distinct Device info screens.
+Settings redraws verified by SPI bank and framebuffer SHA-256. Backup SRAM and synthetic SPI settings file save verified by bits and CRC.

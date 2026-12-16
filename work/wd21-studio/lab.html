@@ -1,0 +1,57 @@
+<section id="templates" aria-labelledby="labName">
+ <div class="labHead">
+  <div><h2 id="labName">角色編輯</h2><p id="currentArt">兩套服裝和 28 格表情，一張圖就能換好。</p></div>
+  <div class="labActions">
+   <button id="allOpen"><i data-i="edit"></i>繼續編輯</button>
+   <button class="main" id="allPick"><i data-i="upload"></i>匯入整張圖</button>
+  </div>
+ </div>
+ <input type="file" id="allFile" accept="image/png,image/jpeg,image/webp" hidden>
+ <p id="allStatus" role="status"></p>
+ <div id="hitEditor">
+  <div class="labPortrait">
+   <div class="segment" id="lookSwitch" role="group" aria-label="切換服裝"><button aria-pressed="true">日常</button><button aria-pressed="false">換裝</button></div>
+   <canvas id="heroGuide" width="512" height="512" tabindex="0" aria-label="立繪與觸摸區，拖曳 E 或 N 框調整" aria-describedby="hitHint hitStatus"></canvas>
+   <output id="zoneInfo" aria-live="off">拖曳橙框移動，拉右下角縮放</output>
+  </div>
+  <div class="labMain">
+   <div class="labTabs" role="group" aria-label="角色編輯工具">
+    <button id="labHitTab" aria-controls="hitFields" aria-pressed="true">觸摸區</button>
+    <button id="labFaceTab" aria-controls="labFaces" aria-pressed="false">表情差分</button>
+    <select id="hitScope" aria-label="預覽觸摸範圍"><option value="18">WD18+ 擴大</option><option value="17">WD17 標準</option></select>
+   </div>
+   <div id="hitFields">
+    <div class="hitSelect" role="group" aria-label="選擇觸摸區">
+     <button type="button" id="hitE"><canvas width="72" height="56" aria-hidden="true"></canvas><span>表情 E</span></button>
+     <button type="button" id="hitN"><canvas width="72" height="56" aria-hidden="true"></canvas><span>表情 N</span></button>
+    </div>
+    <div class="hitInputs">
+     <label>左上 X<input id="hitX" type="number" required inputmode="numeric" step="1" min="39" max="244" aria-describedby="hitStatus"></label>
+     <label>左上 Y<input id="hitY" type="number" required inputmode="numeric" step="1" min="8" max="189" aria-describedby="hitStatus"></label>
+     <label>寬度<input id="hitW" type="number" required inputmode="numeric" step="1" min="12" max="217" aria-describedby="hitStatus"></label>
+     <label>高度<input id="hitH" type="number" required inputmode="numeric" step="1" min="12" max="193" aria-describedby="hitStatus"></label>
+    </div>
+    <div class="hitFeedback">
+     <output id="hitStatus" aria-live="polite"></output>
+     <p id="hitHint">橙框可拖曳，拉右下角可縮放。灰色區域無法觸摸。</p>
+    </div>
+    <div class="hitFoot"><button id="hitReset" type="button" class="ghost">恢復預設</button><button id="hitCancel" type="button">取消</button><button id="hitApply" class="main" type="button">套用觸摸區</button></div>
+   </div>
+   <div id="labFaces" hidden>
+    <div id="atlas" aria-label="28 格表情與眨眼"></div>
+    <div class="labDetail">
+     <canvas id="detailFrame" width="72" height="56"></canvas><div><b id="detailLabel"></b><p id="detailHelp"></p></div>
+     <div class="tileTools"><button id="tileEdit">微調這一格</button><button id="tileIn">替換這一格</button></div>
+    </div>
+   </div>
+  </div>
+ </div>
+ <div class="sheetBar">
+  <div><h3>製圖範本</h3><p>PNG 使用目前的角色，ZIP 另附 AI 提示詞。</p></div>
+  <div class="sheetTools">
+   <select aria-label="範本底色" id="allKey"><option value="green">綠幕</option><option value="pink">洋紅幕</option></select>
+   <button id="allSave"><i data-i="download"></i>下載範本</button>
+   <button id="kit"><i data-i="zip"></i>精簡模板包</button>
+  </div>
+ </div>
+</section>

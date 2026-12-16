@@ -1,0 +1,148 @@
+// Node 22.2+ and Playwright 1.48+. Run from the repository root.
+// node tools/pages-test.cjs [docs/index.html]
+// Serve only this file over loopback. All other browser requests fail the test.
+const assert = require('node:assert/strict')
+const { createHash } = require('node:crypto')
+const fs = require('node:fs')
+const http = require('node:http')
+const { crc32 } = require('node:zlib')
+const { chromium } = require('playwright')
+
+const prefix = '/WaifuMeter/'
+const sha = bytes => createHash('sha256').update(bytes).digest('hex')
+const hashes = {
+  language: 'e9132939f830ef0d756bf41af26fe80852fa8be5de47a972f83e1bf7b57ff2ef',
+  dragon: '4bf4410b85695ea768cea5b5d4392dd60290b6c507eab8173346dc7e8de24337',
+  english: '05d0c59c8582189f9e4d587647e66cc2c3c1a769123400dfb7e899339612b6cb',
+  claude: '3a669fd4e06d8a8f79377956f366b546b32d8943b6a601617c88ce3cc3833e43'
+}
+
+async function check(page, url, mobile) {
+  const by = id => page.locator('#' + id)
+  const press = el => mobile ? el.tap() : el.click()
+  const meter = n => page.locator('[data-meter-lang="' + n + '"]')
+  async function download(id, name) {
+    const [file] = await Promise.all([page.waitForEvent('download'), press(by(id))])
+    assert.equal(file.suggestedFilename(), name)
+    const data = fs.readFileSync(await file.path())
+    await file.delete()
+    return data
+  }
+  const skin = () => download('save', 'WDSKIN.DAT')
+  async function visit(suffix) {
+    const response = await page.goto(url + suffix)
+    assert.equal(response.status(), 200)
+    await by('busy').waitFor({state: 'hidden'})
+    await press(by('play'))
+  }
+  await visit('')
+  const original = await skin()
+  assert.equal(original.length, 99 * 4096)
+  assert.equal(sha(original), hashes.dragon)
+  assert.equal(await page.locator('#presets button').count(), 8)
+
+  let last
+  for (const [i, locale] of ['zh-Hant','zh-Hans','en'].entries()) {
+    const model = 'DM40' + 'ABC'[i]
+    await by('modelSelect').selectOption(model)
+    await by('langSelect').selectOption(locale)
+    assert.equal(await by('bezelModel').textContent(), model)
+    assert.equal(await page.locator('html').getAttribute('lang'), locale)
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    const credit=await by('artCredit').textContent()
+    assert(credit.includes('ZipZipPipe') && credit.includes(['非商用','非商用','Non-commercial'][i]))
+    await press(by('setup'))
+    assert((await by('langGuide').innerText()).includes('WDLANG.DAT'))
+    assert.equal(await by('langGuide').locator('li').count(), 3)
+    await press(by('langGuide').locator('button'))
+    const language = await download('meterPack','WDLANG.DAT')
+    assert.equal(language.length, 221 * 4096)
+    assert.equal(sha(language), hashes.language)
+    assert((await skin()).equals(original), 'Changing the editor locale or model altered the skin')
+
+    await press(meter(i+1))
+    last = await skin()
+    const expected = Buffer.from(original)
+    expected.write('LG',439)
+    expected[441] = i+1
+    expected.writeUInt32LE(crc32(expected.subarray(0,4092)),4092)
+    assert(last.equals(expected), 'Unexpected locale bytes for ' + locale)
+    await press(meter(0))
+  }
+  assert.equal(sha(last), hashes.english)
+  await press(by('reloadClaude'))
+  assert.equal(sha(await skin()), hashes.claude)
+  await press(by('reset'))
+  assert((await skin()).equals(original))
+
+  const [picker] = await Promise.all([page.waitForEvent('filechooser'), press(by('open'))])
+  await picker.setFiles({name:'WDSKIN.DAT', mimeType:'application/octet-stream', buffer:last})
+  await page.locator('[data-meter-lang="3"][aria-pressed=true]').waitFor()
+  assert((await skin()).equals(last), 'Import/export changed a byte')
+  for (const target of ['#templates', '#petLab']) {
+    await press(page.locator('a[href="' + target + '"]'))
+    await page.waitForURL(url + target)
+    assert.equal(await page.locator(target).count(), 1)
+    assert(await page.locator(target).isVisible())
+  }
+  for (const [id,suffix] of [['kit','Templates'],['petKit','Pet']]){
+    const zip=await download(id,'DM40C-'+suffix+'.zip')
+    assert(zip.includes('CREDITS.txt') && zip.includes('ZipZipPipe') && zip.includes('Non-commercial use only.'))
+  }
+  const template = await download('allSave','AI-All.png')
+  assert.equal(template.readUInt32BE(16),1152)
+  assert.equal(template.readUInt32BE(20),2144)
+  await by('allFile').setInputFiles({name:'AI-All.png', mimeType:'image/png', buffer:template})
+  await by('allDialog').waitFor()
+  await press(by('allDiscard'))
+  await visit('index.html')
+  assert.equal(await by('langSelect').inputValue(), 'en')
+  assert.equal(await by('modelSelect').inputValue(), 'DM40C')
+  assert((await skin()).equals(original))
+}
+
+async function run() {
+  const html = fs.readFileSync(process.argv[2] || 'docs/index.html')
+  const issues = [], served = []
+  const server = http.createServer((req, res) => {
+    if (req.method !== 'GET' || ![prefix,prefix+'index.html'].includes(req.url)) {
+      issues.push('Unexpected route')
+      return res.writeHead(404).end()
+    }
+    served.push(req.url)
+    res.writeHead(200, {'Content-Type':'text/html; charset=utf-8'}).end(html)
+  })
+  await new Promise((ok,no) => server.once('error',no).listen(0,'127.0.0.1',ok))
+  let browser
+  try {
+    console.log('Testing WD21 index SHA256 ' + sha(html))
+    const origin = 'http://127.0.0.1:' + server.address().port
+    browser = await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH || undefined})
+    for (const mobile of [false,true]) {
+      const viewport = mobile ? {width:390,height:844} : {width:1440,height:960}
+      const ctx = await browser.newContext({viewport,isMobile:mobile,hasTouch:mobile,
+        acceptDownloads:true,serviceWorkers:'block',reducedMotion:'reduce'})
+      ctx.on('page',p => p.on('pageerror',e => issues.push(e.name)))
+      await ctx.route(/^https?:/i,route => {
+        if (new URL(route.request().url()).origin === origin) return route.continue()
+        issues.push('External request')
+        return route.abort()
+      })
+      await ctx.routeWebSocket(/.*/,socket => {issues.push('WebSocket attempted'); socket.close()})
+      const page = await ctx.newPage()
+      page.setDefaultTimeout(12000)
+      await check(page, origin + prefix, mobile)
+      await ctx.close()
+      assert.deepEqual(issues, [])
+      console.log('PASS ' + (mobile ? 'mobile touch' : 'desktop') +
+        ' / DM40A,B,C / zh-Hant,zh-Hans,en / WDLANG and WDSKIN hashes, import, links, credits and templates')
+    }
+    assert.deepEqual(served, [prefix,prefix+'index.html',prefix,prefix+'index.html'])
+    console.log('PASS /WaifuMeter/ and direct index.html. No external requests or uncaught errors.')
+  } finally {
+    if (browser) await browser.close()
+    server.closeAllConnections()
+    await new Promise(resolve => server.close(resolve))
+  }
+}
+run().catch(e => { console.error(e.message.split('\n').slice(0,8).join('\n')); process.exitCode = 1 })

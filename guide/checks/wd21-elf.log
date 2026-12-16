@@ -1,0 +1,5 @@
+version <work>\wd21target\thumbv7em-none-eabihf\release\opendm40 addr/size match ELF 2876 funcs 34032 direct jumps 9178 PC loads 0 flagged
+boot graph 599 functions 73828 bytes
+boot table jumps 86
+outlined helpers 906 nested BL/BLX 0 unprotected 0
+PASS

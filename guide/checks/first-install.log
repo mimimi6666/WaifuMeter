@@ -1,0 +1,19 @@
+WD21 cold start after a simulated successful installation. Synthetic FAT16, archive files 0x20.
+No stock USB transfer, bootloader execution, physical hardware, analog or device test.
+No existing settings, mirrors, backups, directories, WDZH, WDRAGON or WDSKIN.
+DM40WD21.BIN 9df89990024f04a3296488f5caa33cd81f352cadfe7c4b787d29fcceb790f336
+WDANIM.DAT e47451ac70623e85e0b1b049ae0ce47511ce4b3c1e9a8531ea6d4fcb92d881f4
+WDLANG.DAT e9132939f830ef0d756bf41af26fe80852fa8be5de47a972f83e1bf7b57ff2ef
+PASS DM40A bin-only art=False languages=False no art: stock UI, USB init
+PASS DM40B bin-only art=False languages=False no art: stock UI, USB init
+PASS DM40C bin-only art=False languages=False no art: stock UI, USB init
+PASS DM40A art-only art=True languages=False EN -> EN
+PASS DM40B art-only art=True languages=False EN -> EN
+PASS DM40C art-only art=True languages=False EN -> EN
+PASS DM40A art-lang art=True languages=True TW -> CN -> EN -> TW
+PASS DM40B art-lang art=True languages=True TW -> CN -> EN -> TW
+PASS DM40C art-lang art=True languages=True TW -> CN -> EN -> TW
+PASS DM40A fragmented art=True languages=True TW -> CN -> EN -> TW
+PASS DM40B fragmented art=True languages=True TW -> CN -> EN -> TW
+PASS DM40C fragmented art=True languages=True TW -> CN -> EN -> TW
+PASS 12 WD21 ARM cold starts. Fresh metadata created, both FATs match, assets preserved.

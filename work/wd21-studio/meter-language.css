@@ -1,0 +1,38 @@
+#artCredit{font-size:13px;color:var(--sub);line-height:1.7;text-wrap:balance}
+#artCredit a{color:var(--lav);font-weight:600;text-underline-offset:3px}
+#artCredit a:hover{color:var(--mint)}
+@media(max-width:1030px){#artCredit{order:3;flex-basis:100%}}
+.choice .siteLabel{left:34px;color:#c8c5e3}
+#langSelect{padding-left:70px}
+#modelInfo{display:grid;grid-template-columns:1fr auto;gap:5px 12px;background:#17192b;border-color:var(--edge);padding:11px 20px;color:var(--ink)}
+.meterChoices,.packActions,.meterPills{display:flex;align-items:center}
+.meterChoices{gap:14px}
+.meterChoices strong{font-size:14px;white-space:nowrap}
+.meterPills{border-radius:9px;background:#0f1122;padding:3px;gap:2px}
+.meterPills button,#modelInfo #setup,#meterPack{min-height:31px;padding:5px 11px;border:0;border-radius:7px;font-weight:600;font-size:13px;line-height:1.3;white-space:nowrap;background:transparent;color:#c3c2df;box-shadow:none}
+.meterPills button[aria-pressed=true]{color:#211c39;background:#ccbeff}
+#modelInfo button:hover:not([aria-pressed=true]){background:#333555;color:#fff}
+#modelInfo button:focus-visible{outline:2px solid #a2ffee;outline-offset:1px}
+#meterPack{display:inline-flex;gap:6px;align-items:center;color:#8ee6f1;background:#15303d}
+#meterPack svg{width:15px;height:15px}
+.packActions{gap:5px}
+#meterPolicy{grid-column:1/-1;color:#b6b3d3;font-size:12.5px;line-height:1.5}
+#modelInfo+.surround{padding-block:clamp(14px,2vh,21px)}
+@media(max-width:1160px){
+ #modelInfo{padding:9px 12px;gap:6px}
+ .meterChoices{gap:7px}
+ .meterPills button,#modelInfo #setup,#meterPack{padding-inline:8px}
+}
+@media(min-width:881px) and (max-width:1090px),(max-width:640px){
+ #modelInfo{grid-template-columns:1fr}
+ .meterChoices,.packActions{justify-content:space-between}
+ #meterPolicy{order:2}
+ .packActions{order:3}
+}
+@media(max-width:480px){
+ .meterChoices{flex-wrap:wrap}
+ .meterPills{flex:auto}
+ .meterPills button{flex:1;padding-inline:6px}
+ .choice .siteLabel{display:none}
+ #langSelect{padding-left:35px}
+}

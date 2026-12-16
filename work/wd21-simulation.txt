@@ -1,0 +1,705 @@
+"""Isolated reset-vector emulator template for work/wd18-arm.py.
+Run via wd18-arm.ps1. SPI/FAT writes are made only in a private memory image.
+The FS-loader, analog circuitry and USB physical layer are not emulated.
+"""
+from pathlib import Path
+import os,sys,re,bisect,struct,collections,zlib,hashlib,subprocess,concurrent.futures
+if not __debug__:sys.exit('Assertions must be enabled')
+OUT=Path(__file__).resolve().parent
+ROOT=OUT.parent
+TARGET,PREV='wd21','wd18'
+os.chdir(ROOT)
+sys.dont_write_bytecode=True
+sys.path.insert(0,str(ROOT/'boot5-libs'))
+ver=sys.argv[1] if len(sys.argv)>1 else TARGET
+assert ver in (PREV,TARGET)
+flags=set(sys.argv[2:])
+if 'matrix' in flags:
+ cases=['warm oldmirror zh art lcd','warm oldmirror zh art frag','art zh','zh','art','art zh frag',
+        'art corrupt','badart zh','badpage zh page0','noart zh','default','nomarker','warm zh art',
+        'art zh retry','default zh art','warm oldmirror noart zh','warm oldmirror zh art retry']
+ cases += [f'page{i} zh art lcd' for i in range(4)]
+ cases += [f'page{i} zh' for i in range(4)]
+ if ver==PREV:
+  cases=['warm oldmirror zh art lcd','art zh','noart zh','art zh frag','art corrupt','badart zh','badpage page0']
+  if 'rollback' in flags:cases=['warm rollback zh art lcd','warm rollback zh art frag skin','rollback zh art page0 skin lcd']
+ def run(case):
+  cmd=[sys.executable,'-B',str(Path(__file__).resolve()),ver,'quiet',*case.split()]
+  if 'unpacked' in flags:cmd.append('unpacked')
+  r=subprocess.run(cmd,capture_output=True,text=True,timeout=185)
+  ok=r.returncode==0 and 'RESULT' in r.stdout
+  print(('PASS ' if ok else 'FAIL ')+case+' '+(r.stdout+r.stderr).strip()[-1200:],flush=True)
+  return ok
+ with concurrent.futures.ThreadPoolExecutor(3) as pool:
+  ok=list(pool.map(run,cases))
+ print(f'{ver}: {sum(ok)}/{len(ok)} boots from the linked ARM reset vector through first frame, disk scan and USB init entry.')
+ sys.exit(int(not all(ok)))
+from unicorn import *
+from unicorn.arm_const import *
+from capstone import *
+names={};addr={}
+for ln in Path(ver+'-nm9.txt').read_text().splitlines():
+ m=re.match(r'([0-9a-f]{8}) ([0-9a-f]{8}) \w (.*)',ln)
+ if not m:continue
+ a,n,k=m.groups();a=int(a,16);addr[k]=a
+ if int(n,16):names[a]=k
+addrs=sorted(names)
+def label(x):
+ ix=bisect.bisect_right(addrs,x)-1
+ if ix<0:return hex(x)
+ a=addrs[ix];return names[a]+'+'+hex(x-a)
+def rd(f):return Path(f).read_bytes()
+def u16(b,i):return int.from_bytes(b[i:i+2],'little')
+def u32(b,i):return int.from_bytes(b[i:i+4],'little')
+def le(v):return struct.pack('<I',v&0xffffffff)
+def write16(b,i,v):b[i:i+2]=struct.pack('<H',v)
+def file_at(b,fn):
+ for i in range(5*4096,9*4096,32):
+  if b[i]==0:break
+  if b[i:i+11]!=fn:continue
+  n=u32(b,i+28)
+  cl=u16(b,i+26)
+  seen=set()
+  data=bytearray()
+  while len(data)<n:
+   assert 2<=cl<4089 and cl not in seen
+   seen.add(cl)
+   pos=(cl+7)*4096
+   data.extend(b[pos:pos+4096])
+   cl=u16(b,4096+cl*2)
+  assert cl>=65528
+  return bytes(data[:n])
+ return None
+def link_file(b,fn,blob):
+ for i in range(5*4096,9*4096,32):
+  if b[i:i+11]==fn or not b[i]:break
+ assert len(fn)==11 and (not b[i] or b[i:i+11]==fn)
+ if not b[i]:
+  b[i:i+11]=fn;b[i+11]=6
+  free=[n for n in range(2,4089) if not u16(b,4096+n*2)]
+  if 'frag' in flags:free=free[::3]
+  assert len(blob)%4096==0 and len(free)>=len(blob)//4096
+  free=free[:len(blob)//4096]
+  write16(b,i+26,free[0]);b[i+28:i+32]=le(len(blob))
+  for f,n in zip(free,free[1:]+[65535]):
+   for fat in (4096,12288):write16(b,fat+f*2,n)
+ cl=u16(b,i+26)
+ assert len(blob)==u32(b,i+28)
+ off=None
+ for j in range(0,len(blob),4096):
+  assert 2<=cl<4089
+  pos=(cl+7)*4096
+  if off is None:off=pos
+  page=blob[j:j+4096]
+  b[pos:pos+len(page)]=page
+  assert len(b)==16777216
+  cl=u16(b,4096+cl*2)
+ assert cl>=65528
+ return off
+# WD18 boot-test support. Spliced into the private emulator made by wd18-arm.py.
+# Fixture synthesis is independent of the web editor. No device I/O.
+SKIN_NAME=b'WDSKIN  DAT'
+BLOCK=4096
+SKPAGES=[*range(1,17),*range(156,172),248,*range(81,96),*range(236,248),*range(100,138)]
+assert len(SKPAGES)==len(set(SKPAGES))==98
+SKBAD={'badskinheader','badskinbody','badskinlast','shortskin','badskinver','badskinmagic','brightkey','darkread','badamp','badfade','badrestore','restore'}
+SKTHEME=(0x1064,0xffdf,0xffdf,0xddff,0x3108,0xddff)
+
+def fill_checksums(s):
+    for i in range(1,99):
+        struct.pack_into('<I',s,32+(i-1)*4,zlib.crc32(s[i*BLOCK:(i+1)*BLOCK]))
+    struct.pack_into('<I',s,BLOCK-4,zlib.crc32(s[:BLOCK-4]))
+
+def pack_skin():
+    art=rd('WDANIM.DAT')
+    assert hashlib.sha256(art).hexdigest()=='e47451ac70623e85e0b1b049ae0ce47511ce4b3c1e9a8531ea6d4fcb92d881f4'
+    src=ROOT/'wd17fw/firmware/src'
+    pal=re.search(r'pub static PAL:\[u16;256\]=\[([0-9,]+)\]',(src/'dragon_data.rs').read_text(encoding='utf8'))
+    mark=rd(src/'wd_mark.bin')
+    assert len(mark)==1200
+    s=bytearray(BLOCK)
+    struct.pack_into('<4sI',s,0,b'WD11',0x10063)
+    struct.pack_into('<6HBB',s,424,*SKTHEME,4,4)
+    struct.pack_into('<256H',s,448,*map(int,pal[1].rstrip(',').split(',')))
+    s[1024:2224]=mark
+    for i in SKPAGES:s.extend(art[i*BLOCK:(i+1)*BLOCK])
+    # Tagged synthetic data to distinguish all 2 poses, all 28 face patches,
+    # the menu background and the mark from pre-existing WD10 assets.
+    if 'paintskin' in flags:
+        for row in range(35,80):
+            p=BLOCK+row*256+(410-224)
+            s[p:p+24]=bytes([235])*24
+            p+=16*BLOCK
+            s[p:p+24]=bytes([236])*24
+        for face in range(28):
+            p=(33+face)*BLOCK+25*72+4
+            s[p:p+64]=bytes([130+face])*64
+        for row in range(54,120):
+            p=61*BLOCK+row*480+336
+            s[p:p+44]=bytes([237])*44
+        for i in [*range(130,158),235,236,237]:
+            write16(s,448+2*i,0xf000+i)
+        s[1024:2224]=bytes(1200)
+    if 'themeskin' in flags:
+        # A dark background with light glyphs and a bright selected key.
+        struct.pack_into('<6H',s,424,0x0083,0xf6ba,0xe7ff,0x9fbf,0x11a8,0x8759)
+    if 'brightkey' in flags:write16(s,432,0xffff)
+    if 'darkread' in flags:write16(s,426,0x0000)
+    if 'badamp' in flags:s[436]=5
+    if 'badfade' in flags:s[437]=11
+    if 'badrestore' in flags:s[438]=2
+    if 'restore' in flags:s[438]=1
+    if 'fullmark' in flags:
+        s[1024:2224]=b'\xff'*1200
+        s[437]=10
+    if 'badskinver' in flags:s[6]=2
+    if 'badskinmagic' in flags:s[3]=ord('X')
+    fill_checksums(s)
+    if 'badskinheader' in flags:s[2065]^=2
+    if 'badskinbody' in flags:s[34*BLOCK+35]^=1
+    if 'badskinlast' in flags:s[-1]^=0x80
+    if 'shortskin' in flags:del s[-BLOCK:]
+    return bytes(s)
+
+def load_skin(b):
+    if 'skin' not in flags:return None
+    if 'export' in flags:
+        s=Path(os.environ['WD18_TEST_EXPORT']).read_bytes()
+        assert len(s)==99*BLOCK and s[:8]==b'WD11'+le(0x10063)
+        clone=bytearray(s)
+        fill_checksums(clone)
+        assert clone==s,'Editor generated invalid WD11 CRC(s)'
+        assert s[436]<=4 and s[437]<=10 and s[438]<=1,'Invalid motion, mark or restore flag'
+        for i,c in enumerate(struct.unpack_from('<6H',s,424)):
+            light=2*(c>>11)+2*((c>>5)&63)+(c&31)
+            assert (light<=59 if i in (0,4) else light>=142),'Invalid colour for role '+str(i)
+    else:s=pack_skin()
+    if 'petsample' in flags:
+        s=bytearray(s)
+        s[2224:2228]=b'PET0' if 'petold' in flags else b'PET1'
+        for c in range(16):
+            write16(s,2228+2*c,0x7100+c*0x201)
+        for j in range(18):
+            for i in range(12):
+                k=j*12+i
+                # Alternating transparent and opaque coverage, including
+                # the outermost edges, plus every index in either nibble.
+                a,b0=((2*i+j*3)&15,(15-i+j*5)&15)
+                s[2260+k]=a|(b0<<4)
+        if 'petblank' in flags:s[2260:2476]=bytes(216)
+        if 'petfull' in flags:s[2260:2476]=b'\xff'*216
+        if 'eyetest' in flags:
+            s[2476:2480]=b'EYE0' if 'eyeold' in flags else b'EYE1'
+            for c in range(16):write16(s,2480+2*c,0x057a+c*0x0600)
+            for i in range(216):s[2512+i]=((7*i+5)&15)|(((i//12+i*6)&15)<<4)
+            s[2728:2740]=b'HIT1'+bytes([60,108,20,25,182,139,32,26])
+        if 'restore' in flags:s[438]=1
+        fill_checksums(s)
+        if 'petcorrupt' in flags:s[2475]^=1
+        if 'eyecorrupt' in flags:s[2727]^=4
+        if 'hitcorrupt' in flags:s[2739]^=1
+        s=bytes(s)
+    link_file(b,SKIN_NAME,s)
+    assert file_at(b,SKIN_NAME)==s
+    return s
+
+def square_pixels(s,x0,icon,active):
+    roles=struct.unpack_from('<6H',s,424) if s else SKTHEME
+    bg,fg=(roles[5],roles[0]) if active else (roles[4],roles[3])
+    for y in range(207,243):
+        d=(6,4,3,2,1,1,0)[min(6,y-207,242-y)]
+        for x in range(x0+d,x0+36-d):
+            lit=x0+6<=x<x0+30 and 213<=y<237 and icon[(y-213)//2][(x-x0-6)//2]=='#'
+            yield 480*y+x,fg if lit else bg
+
+def hold_pixels(s,k):
+    icons=[
+      ['............']*2+['...##..##...']*8+['............']*2,
+      ['............','...#........','...###......','...#####....','...#######..','...#########',
+       '...#########','...#######..','...#####....','...###......','...#........','............'],
+      ['............','............','.###..##..##','#...#.##..##','#...#.##..##','#####.##..##',
+       '#...#.##..##','#...#.##..##','#...#.##..##','#...#.##..##','............','............'],
+      ['............','............','.###...#....','#...#..##...','#...#..####.','#####..#####',
+       '#...#..#####','#...#..####.','#...#..##...','#...#..#....','............','............']]
+    yield from square_pixels(s,431,icons[k],k&1)
+
+def hanger_pixels(s,changed=False):
+    # Independent 12x12 mask. Each set cell is a 2x2 LCD square.
+    icon=['....###.....','...#...#....','...#...#....','......#.....',
+          '.....#......','.....##.....','...##..##...','.##......##.',
+          '#..........#','#..........#','############','............']
+    if ver in ('wd17','wd18'):
+        yield from square_pixels(s,227,icon,changed)
+        return
+    assert ver=='wd16'
+    roles=struct.unpack_from('<6H',s,424) if s else SKTHEME
+    bg,fg=(roles[5],roles[0]) if changed else (roles[4],roles[3])
+    for y in range(205,245):
+        d=(6,4,3,2,1,1,0)[min(6,y-205,244-y)]
+        for x in range(332+d,372-d):
+            dark=340<=x<364 and 213<=y<237 and icon[(y-213)//2][(x-340)//2]=='#'
+            yield 480*y+x,fg if dark else bg
+
+def verify_skin(s):
+    expected=bool(s and s[438]!=1 and want_art and not flags&(SKBAD|{'badart','badpage','petcorrupt','eyecorrupt','hitcorrupt'}))
+    if ver in ('wd17','wd18'):
+        active=state('dragon_art::CUSTOM')
+        assert active==int(expected),('overlay state',active,expected,sorted(flags))
+    else:active=0
+    if 'capture' not in flags:return
+    frame=struct.pack('<153600H',*fb)
+    digest=hashlib.sha256(frame).hexdigest()
+    print('FRAME',digest,'CUSTOM',active)
+    if ver in ('wd17','wd18') and 'page0' in flags and state('dragon_art::OK'):
+        for i,want in hanger_pixels(s if active else None):
+            assert fb[i]==want,('hanger first frame',i%480,i//480,hex(fb[i]),hex(want))
+        if ver in ('wd17','wd18'):
+            for i,want in hold_pixels(s if active else None,0):
+                assert fb[i]==want,('HOLD first frame',i%480,i//480,hex(fb[i]),hex(want))
+    if not active:return
+    if 'export' in flags:print('EDITOR',hashlib.sha256(s).hexdigest())
+    if 'page0' in flags:
+        # Body region, clear of animated face, status band and decor.
+        for y in range(45,75):
+            for x in range(409,435):
+                expected=skin_pixel(s,BLOCK+y*256+x-224)
+                assert fb[480*y+x]==expected,('boot actor pixel',x,y,hex(fb[480*y+x]),hex(expected))
+    if 'page3' in flags:
+        for y in range(60,107):
+            for x in range(337,379):
+                expected=skin_pixel(s,61*BLOCK+y*480+x)
+                assert fb[480*y+x]==expected,('boot home pixel',x,y,hex(fb[480*y+x]),hex(expected))
+    if 'page1' in flags and flags&{'paintskin','fullmark'}:
+        # Evaluate independently of the firmware's packed RGB565 blend.
+        a,b0=SKTHEME[0],SKTHEME[3]
+        f=10 if 'fullmark' in flags else 0
+        mixed=sum(((((a>>i)&mask)*(32-f)+((b0>>i)&mask)*f+16)//32)<<i for i,mask in [(0,31),(5,63),(11,31)])
+        count=sum(fb[480*y+x]==mixed for y in range(172,251) for x in range(215,355))
+        assert count>=10000,('expected watermark shading',hex(mixed),count)
+    if 'themeskin' in flags and 'page0' in flags:
+        for x,y,fg in [(2,169,0x0083),(13,271,0x8759),(82,270,0x11a8)]:
+            assert fb[y*480+x]==fg,('theme',x,y,hex(fb[y*480+x]),hex(fg))
+    if ver in ('wd17','wd18') and 'page0' in flags and flags&{'themeskin','export'}:
+        verify_ink(s)
+    if ver in ('wd17','wd18') and flags&{'page1','page2'} and flags&{'themeskin','export'}:
+        verify_instrument_ink(s)
+
+def verify_instrument_ink(s,dual=False):
+    # Use known non-violet palettes. A user-provided theme is free to use
+    # violet, so never reject arbitrary themes based on their hues.
+    tones=struct.unpack_from('<6H',s,424)
+    if 'themeskin' not in flags and hashlib.sha256(s).hexdigest() not in (
+        '139c1058c9a01138bb4f1eb2fec3ae495256506fbc3334ee1fa5bdf11898d60d',
+        '3a669fd4e06d8a8f79377956f366b546b32d8943b6a601617c88ce3cc3833e43',
+    ):return
+    old={0x1064,0x314a,0x5a2d,0x49cd,0x418a,0xb53b,0xbd9b,0xddff,0x6211,0x8294}
+    assert old.isdisjoint(tones)
+    bg,num,fg,accent,key,selected=tones
+    panel=sum(((((key>>i)&m)*25+((accent>>i)&m)*7+16)//32)<<i for i,m in [(0,31),(5,63),(11,31)])
+    # Inspect actual cold-boot LCD writes, including WAIT and STOP, not
+    # the later AUTO and RUN scenes supplied by the host renderer.
+    def check(area,x,y,w,h,minimum):
+        colors=collections.Counter(fb[i+480*j] for i in range(x,x+w) for j in range(y,y+h))
+        stale={hex(c):colors[c] for c in old if colors[c]}
+        assert not stale,(area,'fixed purples',stale)
+        light=sum(count for c,count in colors.items() if 2*(c>>11)+2*((c>>5)&63)+(c&31)>=110)
+        assert light>=minimum,(area,'glyphs missing',light)
+        assert set(tones).intersection(colors),(area,'expected theme inks',colors.most_common(4))
+        return colors
+    if dual:
+        strip=check('combined readout',0,20,390,56,200)
+        assert strip[bg]>=13000 and strip[accent]>=500 and strip[panel]>=400,strip.most_common(9)
+        check('combined status',0,0,480,19,260)
+        check('combined cursor keys and measurements',0,280,390,40,280)
+        print('PASS linked DMM to combined, refreshed value and range badges, status and readings without WD12 violet.')
+    if 'page1' in flags:
+        status=check('scope status',0,0,480,19,260)
+        assert status[key]>=1200 and status[panel]>=300,status.most_common(9)
+        check('scope cursor keys and measurements',0,280,390,40,280)
+        print('PASS linked scope WAIT/status, cursor keys and readings without WD12 violet.')
+    if 'page2' in flags:
+        badge=check('generator STOP',4,4,76,28,160)
+        assert badge[panel]>=1200 and badge[fg]>=250,badge.most_common(9)
+        print('PASS linked generator STOP uses theme colours and retains text.')
+
+def exercise_combined(s):
+    # Enter combined mode after a regular cold boot via the linked
+    # App::show(&mut self, View::DmmScope, &mut Clock) and App::draw_static().
+    app=addr['opendm40::APP']
+    clk=0x1000ffc0
+    w(clk,bytes(16))
+    for method in ['show','draw_static']:
+        for reg,val in ((R0,app),(R1,3),(R2,clk),(SP,0x1000ff60),(LR,0x08004011)):rw(reg,val)
+        u.emu_start(addr['<opendm40::app::App>::'+method]|1,0x08004010,count=43000000,timeout=35_000_000)
+        assert rr(PC)==0x08004010 and rr(SP)==0x1000ff60,(method,hex(rr(PC)),hex(rr(SP)))
+    save('dual')
+    verify_instrument_ink(s,dual=True)
+
+def verify_ink(s):
+    bg,num,fg,accent,key,selected=struct.unpack_from('<6H',s,424)
+    # Check the pixels streamed to the LCD rather than palette or style state.
+    def block(x,y,w,h):
+        return [fb[480*j+i] for j in range(y,y+h) for i in range(x,x+w)]
+    assert all(c==bg for c in block(294,0,16,34)), 'inactive BT slot'
+    assert all(c==bg for c in block(412,0,16,34)), 'inactive USB slot'
+    assert all(c==bg for c in block(429,0,51,8)), 'battery backdrop'
+    assert all(c==bg for c in block(429,26,51,8)), 'battery backdrop'
+    assert block(435,9,40,16).count(fg)>50, 'battery lost'
+    assert all(c!=bg for c in block(130,204,1,36)), 'divider lost'
+    for tag,rect,minimum in [('tabs',(126,0,166,34),450),('caption',(33,56,96,22),110),
+                             ('key labels',(74,261,398,53),900),(('hold',(437,213,24,24),128) if ver in ('wd17','wd18') else ('hold',(387,207,70,35),145))]:
+        n=sum((2*(c>>11)+2*((c>>5)&63)+(c&31))>=80 for c in block(*rect))
+        assert n>=minimum,(tag,'legibility',n,minimum)
+    # Use the synthetic cyan and mint controls only. Arbitrary exported
+    # themes can legitimately use violet or produce it by blending colours.
+    def violet(c):
+        r,g,b=2*(c>>11),(c>>5)&63,2*(c&31)
+        return r>g+1 and b>g+1
+    if 'themeskin' in flags or all(((c>>11)*2)<=((c>>5)&63) for c in (bg,num,fg,accent,key,selected)):
+        leaks={}
+        for label,rect in [('tabs',(0,0,294,34)),('readout',(0,34,263,142)),
+                           ('stats',(0,176,263,79)),('keys',(0,261,480,53)),('hold',(437,213,24,24) if ver in ('wd17','wd18') else (387,207,70,35))]:
+            bad=collections.Counter(c for c in block(*rect) if violet(c))
+            if bad: leaks[label]=[(hex(c),n) for c,n in bad.most_common(6)]
+        assert not leaks,('residual violet',leaks)
+        print('PASS no purple fringes in themed tabs, readout, stats, keys or HOLD and clean BT/USB/battery backdrops.')
+
+def exercise_connection(s):
+    # The linked ARM call takes &ui::Status in r0 and bt_x in r1.
+    # Rust repr is not stable: verify field offsets with a separate single-
+    # change call for each icon, checking its isolated effect on the LCD.
+    fn=addr['opendm40::ui::connection_icons']|1
+    bg,_,fg,_,_,_=struct.unpack_from('<6H',s,424)
+    st=0x1000ffc0
+    masks=[{j*480+i for j in range(y,y+h) for i in range(x,x+wid)}
+           for x,y,wid,h in [(294,0,16,32),(412,0,16,32),(435,9,40,16)]]
+    keep=set(range(len(fb)))-set.union(*masks)
+    original=fb.copy()
+    def draw(bars,bt=0,usb=0,charge=0,low=0):
+        raw=bytearray(16)
+        raw[4]=bars
+        raw[6:10]=bytes([bt,usb,charge,low])
+        w(st,bytes(raw))
+        for reg,val in ((R0,st),(R1,294),(SP,0x1000ff60),(LR,0x08004011)):rw(reg,val)
+        before=len(reads)
+        u.emu_start(fn,0x08004010,count=1500000,timeout=3_000_000)
+        assert rr(PC)==0x08004010 and rr(SP)==0x1000ff60 and len(reads)==before
+        assert all(fb[i]==original[i] for i in keep),'status overdraw'
+        for name,area,on in zip(('BT','USB'),masks,(bt,usb)):
+            pix=collections.Counter(fb[i] for i in area)
+            assert pix[bg]>0 and (pix[fg]>0 if on else pix[bg]==len(area)),(name,pix)
+        ink=0x04a9 if charge else 0xf800 if low else fg
+        pix=collections.Counter(fb[i] for i in masks[-1])
+        assert pix[bg]>0 and pix[ink]>50,('battery colour',bars,ink,pix)
+        return pix[ink]
+    counts=[draw(i) for i in range(6)]
+    assert all(m<n for m,n in zip(counts,counts[1:])),counts
+    draw(5,bt=1)
+    draw(5,usb=1)
+    draw(2,bt=1,usb=1,charge=1)
+    save('usb-charge')
+    draw(1,low=1)
+    save('low')
+    draw(0)
+    assert fb==original,'disconnect did not restore startup frame'
+    print('PASS linked USB, BT, 0-5 battery bars, green charge, red low, exact disconnect cleanup and no SPI reads.')
+
+def skin_pixel(s,index):return u16(s,448+s[index]*2)
+
+def verify_face_pages(s,visit):
+    assert ver in ('wd17','wd18') and 'page0' in flags and s
+    visit('idle',0,quiet=True)
+    # Each transition includes one and only one verified page access.
+    for face in [*range(1,28),0]:
+        z=visit('face',0,0,face,0,True)
+        assert z['reads']==1,(face,z)
+        for row in range(56):
+            for col in range(72):
+                expected=skin_pixel(s,(33+face)*BLOCK+72*row+col)
+                got=fb[(87+row)*480+326+col]
+                assert got==expected,('face',face,'at',col,row,hex(got),hex(expected))
+    for pose,face in [(5,7),(0,1)]:
+        visit('wardrobe',0,pose,face,0,True)
+        if ver in ('wd17','wd18'):
+            assert all(fb[i]==want for i,want in hanger_pixels(s,pose==5)),('hanger after swap',pose)
+        for row in range(35,80):
+            for x in range(410,434):
+                expect=skin_pixel(s,(17 if pose else 1)*BLOCK+256*row+x-224)
+                assert fb[480*row+x]==expect,('pose',pose,x,row)
+        z=visit('breath',32,pose,face,0,True)
+        assert not z['reads'],z
+    # After a successful boot, damage just the next face in the emulator's
+    # private SPI disk. One failed transition must stop before drawing it.
+    off=next(i for i in range(5*4096,9*4096,32) if b[i:i+11]==SKIN_NAME)
+    cl=u16(b,off+26)
+    for _ in range(35):cl=u16(b,4096+2*cl)
+    pos=(cl+7)*BLOCK
+    assert b[pos:pos+BLOCK]==s[35*BLOCK:36*BLOCK]
+    b[pos+100]^=1
+    before=fb.copy()
+    start=len(reads)
+    for reg,val in ((R0,32),(R1,0),(R2,2),(R3,0),(SP,0x1000ff60),(LR,0x08004011)):rw(reg,val)
+    u.emu_start(addr['opendm40::dragon_art::breathe']|1,0x08004010,timeout=4_000_000,count=4500000)
+    assert rr(PC)==0x08004010 and rr(R0)==0 and state('dragon_art::OK')==0
+    assert reads[start:]==[cl+7] and before==fb,'corrupt face consumed after boot'
+    print('PASS post-boot one-page CRC rejection before any frame change.')
+    print('PASS linked 28 WD18-compatible face pages pixel-for-pixel, both costumes, one-page transitions and cached breathing.')
+
+if 'skinmatrix' in flags:
+    quick='quick' in flags
+    custom=ver in ('wd17','wd18')
+    cases=['base page0','skin paintskin page0 frag','skin badskinheader page0']
+    if not quick:
+        cases+=[f'skin {test} page0' for test in sorted(SKBAD-{'badskinheader'})]
+        cases+=['skin page0','skin paintskin noart page0','skin paintskin page1','base page1','skin paintskin page3','base page3']
+        if custom:
+            cases+=['skin fullmark page1','skin paintskin skinfaces timing page0','skin themeskin page0','skin themeskin page2','base page2',
+                    'skin paintskin page0 warm oldmirror retry']
+    if 'export' in flags:
+        cases+=[f'skin export page{p} frag' for p in ([0] if quick else range(4))]
+        if custom and not quick and not Path(os.environ['WD18_TEST_EXPORT']).read_bytes()[438]:
+            cases+=['skin export page0 timing skinfaces']
+    def single(st):
+        parts=st.split()
+        cmd=[sys.executable,'-B',str(Path(__file__).resolve()),ver,'quiet','capture','lcd','zh']
+        if 'noart' not in parts:cmd.append('art')
+        if 'unpacked' in flags:cmd.append('unpacked')
+        r=subprocess.run(cmd+parts,capture_output=True,text=True,timeout=180)
+        match=re.search(r'^FRAME ([a-f0-9]{64})',r.stdout,re.M)
+        ok=bool(match) and r.returncode==0 and 'RESULT' in r.stdout
+        if 'skinfaces' in parts:ok&='PASS linked 28 WD18-compatible' in r.stdout
+        print(('PASS ' if ok else 'FAIL ')+st+' '+(r.stdout+r.stderr).strip()[-1400:],flush=True)
+        return match[1] if ok else None
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        result=dict(zip(cases,pool.map(single,cases)))
+    assert all(result.values()),[k for k,v in result.items() if not v]
+    for case,digest in result.items():
+        tests=set(case.split())
+        if tests.intersection(SKBAD) or (not custom and case=='skin page0'):
+            assert digest==result['base page0'],('inactive pack changed screen',case)
+        if ('paintskin' in tests or 'themeskin' in tests) and 'noart' not in tests:
+            base='base '+next(x for x in tests if x.startswith('page'))
+            assert (digest!=result[base])==custom,('custom or WD10 rollback framebuffer',case)
+    print('PASS WDSKIN matrix',len(result),'boot checks, including linked GUI and validation.',flush=True)
+    sys.exit(0)
+b=empty_disk()
+link_file(b,b'WDRAGON DAT',rd('WDRAGON.DAT'))
+if 'default' not in flags:
+ slots=settings(saved)
+ for i in (0,4096):
+  n=u32(slots,i+12);end=i+16+4*n
+  assert n<=70 and u32(slots,end)==zlib.crc32(slots[i:end])
+  for code in range(4):
+   if 'page'+str(code) in flags:
+    slots[i+17]=(slots[i+17]&0xfc)|code
+    slots[end:end+4]=le(zlib.crc32(slots[i:end]))
+ link_file(b,b'_SETTINGBIN',slots)
+assert len(b)==16777216 and b[4096:12288]==b[12288:20480]
+# All tests preserve the old WD5 bank, even when the WD6 bank is absent.
+assert b.find(b'WDRAGON DAT',20480,36864)!=-1
+art_name=b'WDANIM  DAT'
+want_art=bool(flags&{'art','badart','badpage'}) and 'noart' not in flags
+if want_art:
+ blob=rd('WDANIM.DAT')
+ assert hashlib.sha256(blob).hexdigest()=='e47451ac70623e85e0b1b049ae0ce47511ce4b3c1e9a8531ea6d4fcb92d881f4'
+ assert blob[:4]==b'WDR6' and len(blob)==250*4096
+ off=link_file(b,art_name,blob)
+ if 'badart' in flags:b[off+82]^=1
+ if 'badpage' in flags:
+  # Damage all non-header data pages, including the first tile touched.
+  cl=off//4096-7
+  while (cl:=u16(b,4096+cl*2))<65528:
+   assert 2<=cl<4089
+   b[(cl+7)*4096+37]^=1
+if flags&{'zh','corrupt'}:
+ lang=rd(ver+'fw/firmware/src/WDZH.DAT')
+ assert hashlib.sha256(lang).hexdigest()=='4097afec4d47887c9ce89048ccea2013b125e33a3ae3f89cdd21eb77864b0e1c'
+ off=link_file(b,b'WDZH    DAT',lang)
+ if 'corrupt' in flags:b[off+888]^=1
+skin=load_skin(b)
+if multilingual: link_file(b,b'WDLANG  DAT',multilingual)
+u=Uc(UC_ARCH_ARM,UC_MODE_THUMB|UC_MODE_MCLASS|UC_MODE_LITTLE_ENDIAN)
+u.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_M4)
+rw=u.reg_write;rr=u.reg_read;w=u.mem_write
+R0,R1,R2,R3,PC,SP,LR=UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3,UC_ARM_REG_PC,UC_ARM_REG_SP,UC_ARM_REG_LR
+for a,l in [(0x08000000,0x100000),(0x10000000,65536),(0x20000000,0x30000),(0x40000000,0x70000),(0xe0000000,0x100000),(0x6001f000,0x2000),(0x1fff0000,0x10000)]:u.mem_map(a,l)
+u.mem_map(0xa0000000,0x1000)
+for a,n in [(0x080c0000,'CALIB'),(0x080a0000,'LOADER'),(0x1fff7a10,'UID')]:
+ w(a,synthetic[n])
+for dest,n in [(b'CALIB   BIN','CALIB'),(b'BOOTDATABIN','BOOTDATA'),(b'UID     BIN','UID')]:
+ link_file(b,dest,synthetic[n])
+image=rd('arm-check-'+ver+'/body.raw')
+binfile=Path('arm-check-'+ver)/('DM40'+ver.upper()+'.BIN')
+sys.path.insert(0,str(ROOT/(ver+'fw')/'stock'))
+import dm40fw
+if 'unpacked' in flags:
+ print('DIAGNOSTIC ONLY: using a temporary in-memory pack of body.raw, not a release BIN')
+ payload=dm40fw.build(image,pad=True)
+else:
+ payload=rd(binfile)
+assert len(payload)%128==0 and dm40fw.tail_hazard(payload) is None
+decoded=dm40fw.decode(payload)
+word0,nbytes,word2,body=dm40fw.split(decoded)
+assert word0==dm40fw.header_word0(nbytes,word2)
+assert word2==0x10000|dm40fw.body_checksum(body)
+assert nbytes==len(image)+dm40fw.pad_len(len(image)) and nbytes<=0x9c000
+assert body==image.ljust(nbytes,b'\xff')
+header=decoded[:12]
+assert len(image)<=0x9c000 and ('0.4.1-'+ver).encode() in image
+assert u32(image,0)==0x2002f7f8 and u32(image,4)==(addr['reset']|1)
+assert image[0x4000:0x4010]==b'\xff'*16 and len(header)==12
+w(0x08004000,body.ljust(0x9c000,b'\xff'))
+if 'nomarker' not in flags:w(0x8008000,header)
+if not flags&{'oldmirror','rollback'}:
+ link_file(b,b'_INFOMIRBIN',bytes(u.mem_read(0x8080000,0x41000)))
+else:
+ prev=rd('arm-check-'+(TARGET if 'rollback' in flags else PREV)+'/body.raw')[0x7c000:].ljust(0x20000,b'\xff')
+ link_file(b,b'_INFOMIRBIN',prev+synthetic['LOADER']+synthetic['CALIB'])
+if 'warm' in flags:
+ j=max([0,4096],key=lambda i:u32(slots,i+8))
+ words=slots[j+16:j+16+u32(slots,j+12)*4]
+ w(0x40024000,le(0x44465753)+le(u32(slots,j+4))+bytes(words)+le(zlib.crc32(words)))
+ seq=u32(slots,j+8)
+ w(0x40024fe8,le(seq)+le(~seq))
+ w(0x40024ffc,le(0x55440000|u16(header,0)))
+if 'retry' in flags:w(0x40024ffc,le(0x4c4d524e))
+w(0x40023874,le(1<<(29 if 'retry' in flags else 28 if 'warm' in flags else 27)))
+preserved={fn:file_at(b,fn) for fn in [
+ b'WDRAGON DAT',b'WDANIM  DAT',b'WDSKIN  DAT',b'WDZH    DAT',b'CALIB   BIN',b'BOOTDATABIN',
+ b'WDLANG  DAT',b'UID     BIN',b'_SETTINGBIN',b'CONFIG  BIN',b'LOGO    JPG']}
+assert hashlib.sha256(preserved[b'WDRAGON DAT']).hexdigest()=='c238193c0ed421c47a574f3fddd167c1362fafa43a37da63dc454d32dd3d130b'
+# Emulate oscillator readiness, PLL status and PMU handshakes (not elapsed time).
+def clocks(uc,op,a,n,v,d):
+ q=u32(uc.mem_read(a,4),0)
+ if a==0x40023800:q=(q&~0x02020002)|((q&0x01010001)<<1)
+ if a==0x40023808:q=(q&~12)|((q&3)<<2)
+ if a==0x40007004:q=u32(uc.mem_read(0x40007000,4),0)&0x30000
+ w(a,le(q))
+for a in (0x40023800,0x40023808,0x40007004):u.hook_add(UC_HOOK_MEM_READ,clocks,None,a,a)
+u.mem_protect(0x08000000,0x100000,UC_PROT_READ|UC_PROT_EXEC)
+rw(UC_ARM_REG_C1_C0_2,0xf<<20)
+rw(UC_ARM_REG_FPEXC,0x40000000)
+rw(UC_ARM_REG_XPSR,0x1000000)
+rw(SP,u32(image,0));rw(LR,0xffffffff)
+clock=0;tx=[];out=0;hy=False;reads=[];trail=collections.deque(maxlen=32);phases=[];force_busy=False
+def cyc(uc,op,a,n,v,d):
+ global clock
+ clock+=8000
+ w(a,le(clock))
+def spi(uc,op,a,n,v,d):
+ global tx,out,hy
+ if a==0x40021018 and op==UC_MEM_WRITE:
+  if v==1<<20:tx=[]
+ if a==0x4000380c:
+  if op==UC_MEM_WRITE:
+   tx.append(v&255);out=0
+   if tx[0]==5 and force_busy:out=1
+   if tx[0]==159 and len(tx)<=4:out=[0,0,239,64,24][len(tx)]
+   if tx[0]==3 and len(tx)>4:out=b[int.from_bytes(bytes(tx[1:4]),'big')+len(tx)-5]
+  else:w(a,le(out))
+ if a==0x40003c0c:
+  hy=op==UC_MEM_WRITE
+  if not hy:w(a,le(0))
+ if a==0x40003c08 and op==UC_MEM_READ:w(a,le(2+hy))
+w(0x40003808,le(3))
+u.hook_add(UC_HOOK_MEM_READ,cyc,None,0xe0001004,0xe0001007)
+for a,e in [(0x40021018,0x4002101b),(0x4000380c,0x4000380f),(0x40003c08,0x40003c0f)]:
+ u.hook_add(UC_HOOK_MEM_READ|UC_HOOK_MEM_WRITE,spi,None,a,e)
+def invalid(uc,op,a,n,v,d):
+ print('INVALID',op,hex(a),n,hex(rr(PC)),label(rr(PC)),'lr',hex(rr(LR)),label(rr(LR)));return False
+u.hook_add(UC_HOOK_MEM_INVALID,invalid)
+touched=None
+counting=False
+stats=collections.Counter()
+fb=[0]*153600;cmd=0;params=[];x0=x1=y0=y1=x=y=0
+def lcd(uc,op,a,n,v,d):
+ global cmd,params,x0,x1,y0,y1,x,y
+ if counting:stats['writes']+=1
+ if a==0x6001fffe:
+  cmd=v;params=[]
+  if cmd==44:x=x0;y=y0
+ elif cmd in [42,43]:
+  params.append(v)
+  if len(params)==4:
+   lo=params[0]*256+params[1];hi=params[2]*256+params[3]
+   if cmd==42:x0=lo;x1=hi
+   else:y0=lo;y1=hi
+ elif cmd==44:
+  if touched is not None:
+   assert 0<=x<480 and 261<=y<320,(x,y,'key overdraw')
+   touched.add(y*480+x)
+  if counting:
+   stats['pixels']+=1
+   if ver in ('wd17','wd18') and x<263:
+    d=(6,4,3,2,1,1,0)[min(6,max(0,y-207),max(0,242-y))]
+    assert 207<=y<243 and 227+d<=x<263-d and (x0,x1,y0,y1)==(227+d,262-d,y,y),(x,y,'outside portrait',x0,x1,y0,y1)
+   else:
+    assert (263<=x<480 and 0<=y<255 and (y>=34 or 310<=x<412)),(x,y)
+   if ver in ('wd17','wd18') and 207<=y<243:
+    d=(6,4,3,2,1,1,0)[min(6,y-207,242-y)]
+    assert not (431+d<=x<467-d),(x,y,'HOLD')
+   if ver=='wd16' and 205<=y<245:
+    d=(6,4,3,2,1,1,0)[min(6,y-205,244-y)]
+    assert not (380+d<=x<467-d),(x,y,'HOLD')
+    if 332+d<=x<372-d:
+     assert (x0,x1,y0,y1)==(332+d,371-d,y,y),(x,y,'portrait over hanger',x0,x1,y0,y1)
+  if 0<=x<480 and 0<=y<320:fb[y*480+x]=v
+  x+=1
+  if x>x1:x=x0;y+=1
+  if y>y1:y=y0
+def save(name,keys_only=False):
+ if 'lcd' not in flags:return
+ def chunk(t,b):return struct.pack('>I',len(b))+t+b+struct.pack('>I',zlib.crc32(t+b))
+ raw=bytearray()
+ height=59 if keys_only else 320
+ for i,c in enumerate(fb[-480*height:]):
+  if i%480==0:raw.append(0)
+  raw.extend([(c>>11)*255//31,(c>>5&63)*255//63,(c&31)*255//31])
+ image=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',480,height,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(raw))+chunk(b'IEND',b'')
+ assert any(fb) and len(set(fb))>=3
+ if snap: (OUT/(case+'-'+name+'.png')).write_bytes(image)
+if flags&{'lcd','timing'}:u.hook_add(UC_HOOK_MEM_WRITE,lcd,None,0x6001fffe,0x60020001)
+def hit(uc,a,size,name):
+ if name=='write_block':
+  pos,dst,n=rr(R1)*4096,rr(R2),rr(R3)
+  assert pos+4096<=len(b) and n>=4096,(pos,dst,n)
+  b[pos:pos+4096]=u.mem_read(dst,4096);rw(R0,1);rw(PC,rr(LR));return
+ if name=='spiflash::read':
+  pos,dst,n=rr(R0),rr(R1),rr(R2)
+  assert pos+n<=len(b),(pos,dst,n)
+  if counting:stats['spi_payload']+=n
+  reads.append(pos//4096);w(dst,bytes(b[pos:pos+n]));rw(PC,rr(LR));return
+ if name=='native::main_phase':
+  phases.append(rr(R0))
+ if name=='native::before_usb':
+  save(next((f for f in flags if f.startswith('page')),'screen'))
+  phases.append('usb')
+  assert len(phases)==3
+ if name=='usb::init_hw':
+  phases.append('init');u.emu_stop()
+ if name=='native::start':visits.append('start')
+ if name=='native::pre_main':visits.append('pre')
+ if 'quiet' not in flags:print('hit',name,hex(a),hex(rr(SP)),'r0',hex(rr(R0)),flush=True)
+def hook(k):
+ n='opendm40::'+k
+ if n in addr:u.hook_add(UC_HOOK_CODE,hit,k,addr[n],addr[n])
+visits=[]
+for k in ['native::start','native::pre_main','main','new_app','dragon_art::open','ui::zh::open','run','native::main_phase','native::before_usb','native::splash::step','spiflash::read','setfile::boot','setfile::pick','power::pins_init','wdt::off_wait','usb::init_hw']:hook(k)
+writeblock=addr['<opendm40::spiflash::SpiFlash as opendm40::msc::BlockDevice>::write_block']
+u.hook_add(UC_HOOK_CODE,hit,'write_block',writeblock,writeblock)
+def block(uc,a,size,user):
+ trail.append(a)
+ if 'trace' in flags and a in names and not names[a].startswith(('OUTLINED','__aeabi')):print('fn',names[a],hex(rr(SP)))
+if 'trace' in flags or 'trail' in flags:u.hook_add(UC_HOOK_BLOCK,block)
+def dump():
+ print('detail',hex(rr(PC)),label(rr(PC)),hex(rr(LR)),label(rr(LR)),hex(rr(SP)),'reads',reads[:12],'steps',clock//8000)
+ print('regs',[hex(rr(i)) for i in range(R0,R0+13)])
+ print('last:', ' '.join(f'{a:x}' for a in trail))
+ if 0x8004000<=rr(PC)<0x80a0000:
+  md=Cs(CS_ARCH_ARM,CS_MODE_THUMB|CS_MODE_MCLASS)
+  for x in md.disasm(bytes(u.mem_read(rr(PC),26)),rr(PC)):print(hex(x.address),x.mnemonic,x.op_str)
+def state(k):
+ key='opendm40::'+k
+ x=addr.get(key+' (.0)',addr.get(key))
+ assert x is not None,key
+ return u.mem_read(x,1)[0]

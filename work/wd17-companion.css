@@ -1,0 +1,33 @@
+#petLab{display:grid;grid-template-columns:minmax(285px,33%) minmax(0,1fr);align-items:center;gap:clamp(18px,2.4vw,36px);margin:18px 0 0;padding:20px 24px;background:var(--panel);border:1px solid var(--edge);border-radius:18px}
+#petLab .petPair{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:10px;max-width:430px}
+#petLab figure{margin:0;min-width:0;text-align:center}
+#petLab figure div{display:grid;place-items:center;aspect-ratio:1.12;background:repeating-conic-gradient(#ffffff11 0 25%,transparent 0 50%) 0 0/16px 16px,var(--bg);border:1px solid var(--edge);border-radius:12px}
+#petLab figure:last-child div{border-color:var(--mint)}
+#petLab canvas{width:90%;max-width:120px;height:auto;aspect-ratio:4/3;image-rendering:pixelated}
+#petLab figcaption{font-size:12px;color:var(--sub);margin:5px 0 8px}
+#petLab figure button{width:100%;padding:8px 2px;font-size:13px}
+#petLab figure:last-child figcaption,#petLab #petName{color:var(--mint)}
+#petLab .petHeading,#petLab .petButtons,#petLab .petLinks{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap}
+#petLab .petHeading{margin-bottom:7px}
+#petLab .petHeading span{font-size:12px}
+#petLab .petMain{min-width:0}
+#petLab .petButtons{margin:11px 0 7px;gap:7px 10px;font-size:13px}
+#petLab .petButtons button:not(.ghost),#petLab select{font-size:13px;padding:8px 12px;line-height:1.4}
+#petLab .petHelp{font-size:12px}
+#petLab .petLinks{margin-top:2px;gap:0 16px}
+#petLab .petLinks button,#petLab summary{font-size:12px}
+#petLab summary{cursor:pointer;color:var(--lav);padding-block:5px}
+#petLab summary:hover{color:var(--ink)}
+#petLab details[open]{width:100%}
+#petLab strong{color:var(--ink);font-weight:600}
+#petLab p+p{margin-top:3px}
+@media(max-width:860px){#petLab{grid-template-columns:minmax(0,1fr);gap:15px;padding:17px}#petLab .petPair{width:100%;justify-self:center}#petLab .petHeading{gap:5px 9px}}
+@media(max-width:420px){#petLab{padding:14px}#petLab .petPair{gap:6px}#petLab .petButtons{gap:8px}#petLab .petButtons button:not(.ghost),#petLab select{padding:7px 10px}#petLab .petLinks{gap:0 9px}#petLab figcaption{font-size:11px}}
+
+#petLab .petTemplate{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;margin:12px 0 4px;border-top:1px solid var(--edge);padding:13px 0 2px}
+#petLab .petTemplate .petButtons{margin:0 0 0 auto}
+#petLab .petTemplate p{font-size:12px;margin-top:3px}
+#petLab .petTemplate button{font-size:13px}
+#petLab #petStrip{width:108px;max-width:108px;aspect-ratio:8/3;background:repeating-conic-gradient(#ffffff10 0 25%,transparent 0 50%) 0 0/12px 12px,var(--bg);border-radius:6px}
+@media(max-width:1100px){#petLab .petTemplate .petButtons{margin-left:0}}
+@media(max-width:435px){#petLab #petStrip{width:83px}#petLab .petTemplate{gap:10px}#petLab .petTemplate p{font-size:11px}#petLab .petTemplate .petButtons{width:100%}#petLab .petTemplate button{flex:1}}
