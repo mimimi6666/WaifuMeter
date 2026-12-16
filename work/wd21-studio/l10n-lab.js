@@ -43,9 +43,9 @@ const wmLab={
  '原圖解析度較低，請放大檢查細節。':['原图分辨率较低，请放大检查细节。','Low resolution. Zoom in to check details.'],
  '長寬比與範本不同，已縮放。請確認上下分界與臉型。':['宽高比与模板不同，已缩放。请检查上下分界与脸型。','Sheet resized to match the template. Check the split and face shape.'],
  '大小不符。請選擇 396 KiB 的 WDSKIN.DAT。':['大小不符。请选择 396 KiB 的 WDSKIN.DAT。','Select a 396 KiB WDSKIN.DAT file.'],
- '格式不符。只支援 WD11 第一版素材包。':['格式不符。仅支持 WD11 第一版素材包。','Expected the WD11 v1 theme pack format.'],
+ '素材包格式不符。請選擇 WaifuMeter 匯出的 WDSKIN.DAT。':['素材包格式不符。请选择 WaifuMeter 导出的 WDSKIN.DAT。','Invalid theme format. Choose a WDSKIN.DAT file exported by WaifuMeter.'],
  '檔頭校驗失敗。原來的專案已保留。':['文件头校验失败。已保留原项目。','Header checksum failed. Your work is unchanged.'],
- '色彩或動畫參數超出 WD11 的範圍。':['颜色或动画参数超出 WD11 范围。','Color or animation values exceed WD11 limits.']
+ '素材包的色彩或動畫設定超出支援範圍。':['素材包的颜色或动画设置超出支持范围。','Color or animation values in this theme are out of range.']
 }
 const wmLabParts={
  '接續 ':['接续 ','After '],

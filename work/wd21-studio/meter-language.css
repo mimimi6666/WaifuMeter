@@ -1,3 +1,4 @@
+a.installGuide{color:var(--mint);text-underline-offset:3px;white-space:nowrap}
 #artCredit{font-size:13px;color:var(--sub);line-height:1.7;text-wrap:balance}
 #artCredit a{color:var(--lav);font-weight:600;text-underline-offset:3px}
 #artCredit a:hover{color:var(--mint)}

@@ -26,9 +26,9 @@ function badRoles(cs){
 function validate(b){
  if(b.byteLength!==SIZE)throw Error('大小不符。請選擇 396 KiB 的 WDSKIN.DAT。')
  const h=view(b)
- if(h.getUint32(0,true)!==0x31314457||h.getUint32(4,true)!==0x10063)throw Error('格式不符。只支援 WD11 第一版素材包。')
+ if(h.getUint32(0,true)!==0x31314457||h.getUint32(4,true)!==0x10063)throw Error('素材包格式不符。請選擇 WaifuMeter 匯出的 WDSKIN.DAT。')
  if(h.getUint32(P-4,true)!==crc(b.subarray(0,P-4)))throw Error('檔頭校驗失敗。原來的專案已保留。')
- if(badRoles(roles(b)).length||b[436]>4||b[437]>10||b[438]>1)throw Error('色彩或動畫參數超出 WD11 的範圍。')
+ if(badRoles(roles(b)).length||b[436]>4||b[437]>10||b[438]>1)throw Error('素材包的色彩或動畫設定超出支援範圍。')
  for(let i=1;i<99;i++)if(h.getUint32(28+4*i,true)!==crc(b.subarray(i*P,(i+1)*P)))throw Error('第 '+i+' 頁校驗失敗。原來的專案已保留。')
  return b
 }

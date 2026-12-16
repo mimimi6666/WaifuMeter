@@ -1,4 +1,4 @@
-Testing WD21 index SHA256 08a8ab0a6408cf25725c04a591e06989f921647a859553a17c70f54cf032fa97
+Testing WD21 index SHA256 18c4c85dcf423deb3764f91aaa589942ce1d73ff7dd80c63a40950ccdce35b33
 PASS desktop / DM40A,B,C / zh-Hant,zh-Hans,en / WDLANG and WDSKIN hashes, import, links, credits and templates
 PASS mobile touch / DM40A,B,C / zh-Hant,zh-Hans,en / WDLANG and WDSKIN hashes, import, links, credits and templates
 PASS /WaifuMeter/ and direct index.html. No external requests or uncaught errors.

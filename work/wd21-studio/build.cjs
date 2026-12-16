@@ -39,7 +39,7 @@ const getScript=s=>s==='claudePack'?alternate:txt(s)
 const crest=txt('index.html').match(/<svg class="crest"[^]*?<\/svg>/)[0].replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" ')
 const favicon='<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,'+Buffer.from(crest).toString('base64')+'">'
 const html=txt('index.html').replace('/*STYLES*/',()=>['studio.css','panel.css','lab.css','creator.css','gestures.css','../wd17-companion.css','tour.css','moon.css','preferences.css','meter-language.css'].map(txt).join('\n')).replace('<!--LAB-->',()=>txt('lab.html')+txt('creator.html')).replace('/*JAVASCRIPT*/',()=>'const marks='+JSON.stringify({icons,duo,controls})+',brushes='+JSON.stringify(recipes)+',panelSpec='+JSON.stringify(lcd.spec)+';\n'+['codec.js','brush.js','app.js','matte.js','registration.js','hotbox.js','lab.js','creator.js','panel.js','../wd17-companion.js','gestures.js','claudePack','tour.js','l10n-ui.js','l10n-actions.js','l10n-lab.js','meter-language.js','meter-masks.js','preferences.js','prompts.js','controls.js'].map(getScript).join('\n')).replace('PACKED_DATA',()=>packed).replace('METER_LANGUAGE_BUNDLE',()=>langBin)
-assert.ok(html.includes('data-touch="18"')&&html.includes('WD21</small>')&&html.includes('WD17 標準'))
+assert.ok(html.includes('data-touch="18"')&&html.includes('WD21</small>')&&html.includes('id="hitScope"') && html.includes('value="17"') && html.includes('value="18"'))
 assert.deepEqual(pack,read('../wd17-demo/White-Dragon.dat'))
 // This builder has a single WD21 output. Preserve all previous release files.
 const out=path.resolve(__dirname,'../../outputs/WD21')

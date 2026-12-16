@@ -271,7 +271,7 @@ const petLab=(()=>{
     '<div class="petTemplate"><canvas id="petStrip" width="48" height="18" aria-label="左睜眼、右閉眼的雙格範本"></canvas>',
     '<div><h3>小夥伴範本</h3><p>左睜眼、右閉眼，每格最多 15 色。</p></div>',
     '<div class="petButtons"><button id="petStripDownload" type="button">下載雙格範本</button><button id="petKit" type="button" title="含雙格 PNG 和 AI 提示詞">精簡模板包</button></div></div>',
-    '<details><summary>單格下載與規格</summary><p>雙格 PNG 原尺寸 48 × 18，可等比例放大。模板包附 AI 用圖和提示詞。WD15 以上支援眨眼，WD14 只顯示睜眼圖。</p>',
+    '<details><summary>單格下載與規格</summary><p>雙格 PNG 原尺寸為 48 × 18，左格睜眼、右格閉眼。可等比例放大，模板包附參考圖和提示詞。</p>',
     '<div class="petLinks"><button id="petDownload" type="button" class="ghost">原版小龍</button>',
     '<button id="petSave" type="button" class="ghost" hidden>目前睜眼圖</button>',
     '<button id="petEyeSave" type="button" class="ghost">目前閉眼圖</button></div></details>',

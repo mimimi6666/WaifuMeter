@@ -101,7 +101,7 @@ const hotBox=(()=>{
    $('labHitTab').classList.toggle('pending',pending)
    $('hitScope').value=extended?'18':'17'
    $('hitY').max=limit()-12;$('hitH').max=limit()-8
-   $('hitHint').textContent=extended?'下方已開放，灰色區和保持鍵除外。實機需 WD18 以上。':'WD17 僅支援到 Y 200。選 WD18+ 可預覽下方觸摸。'
+   $('hitHint').textContent=extended?'觸摸區可延伸到立繪下方，灰色區和保持鍵除外。':'標準範圍到 Y 200。選「擴大至 Y 254」可使用下方區域。'
    const text=issue||((pending?'尚未套用 · ':'')+(area===box[2]*box[3]?ids[i]+' 框全部可觸摸。':ids[i]+' 框只有橙色部分能觸發表情。'))
    if(text!==status.textContent)status.textContent=text
    status.classList.toggle('error',!!issue);$('hitApply').disabled=!!issue||!pending
@@ -202,7 +202,7 @@ const hotBox=(()=>{
    const want=$('hitScope').value==='18'
    if(!want&&(lower(draft)||lower(model.hit))){
     $('hitScope').value='18'
-    notify('先將 E、N 兩框移至 Y 200 以內並套用，或恢復預設後套用，再切回 WD17。',true)
+    notify('請把 E、N 框底邊移到 Y 200 以內，或恢復預設。套用後即可切回標準範圍。',true)
     return
    }
    extended=want;drag=null;update();refresh()
@@ -213,7 +213,7 @@ const hotBox=(()=>{
    if(problem()||!changed())return
    const next=draft.every((v,k)=>v===DEF[k])?null:[...draft]
    backup();model.hit=next;sync()
-   notify(lower(next)?'已套用延伸觸摸區。實機需要 WD18 以上才會使用新位置。':'已套用觸摸區。匯出 WDSKIN.DAT 即可儲存。')
+   notify(lower(next)?'已套用下方觸摸區。請匯出 WDSKIN.DAT 儲存變更。':'已套用觸摸區。匯出 WDSKIN.DAT 即可儲存。')
   }
   // Unlike a modal, an inline form can leave the user looking at an
   // unapplied draft during export. Explain how to resolve it explicitly.

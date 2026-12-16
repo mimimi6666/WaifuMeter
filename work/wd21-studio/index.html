@@ -75,7 +75,7 @@
      </div>
     </div>
     <div class="packActions"><button id="meterPack" type="button" title="下載 WDLANG.DAT，三種語言共用，884 KiB" disabled><i data-i="download"></i>下載語言包</button><button id="setup" type="button" aria-controls="langGuide" aria-haspopup="dialog">安裝說明</button></div>
-    <div id="meterPolicy" role="status"><span id="meterKeep">預覽跟隨網頁語言，匯出時保留機身設定。</span><span id="meterSet" hidden>WD19 在機身切換，WD20、WD21 匯入主題時套用。</span></div>
+    <div id="meterPolicy" role="status"><span id="meterKeep">預覽跟隨網頁語言，匯出時保留機身設定。</span><span id="meterSet" hidden>匯入主題時會套用所選語言一次。</span></div>
    </div>
    <div class="surround">
     <div class="unit">
@@ -137,7 +137,7 @@
  </div>
  <!--LAB-->
  <section id="petLab"></section>
- <footer><div><b>WD21</b>　角色與配色相容 WD13　·　離線編輯</div>
+ <footer><div><b>WD21</b>　圖片在本機處理</div>
   <div id="artCredit"><span>白龍娘與 Claude 原設計</span> <a href="https://www.pixiv.net/artworks/148186519" target="_blank" rel="noopener noreferrer" translate="no">ZipZipPipe</a> <span>· 需署名，僅限非商用</span></div>
   <div class="inline"><button class="ghost" id="replay">操作教學</button><button class="ghost" id="help" aria-haspopup="dialog" aria-controls="how">使用說明</button></div></footer>
 </main>
@@ -152,7 +152,7 @@
 <dialog id="langGuide" aria-labelledby="langGuideTitle">
  <form method="dialog">
   <div class="heading"><h2 id="langGuideTitle">安裝語言包</h2><button class="ghost" aria-label="關閉">✕</button></div>
-  <p>三種語言共用一個檔案，安裝一次即可。</p>
+  <p>三種語言共用一份語言包。請先裝好韌體和角色素材。 <a class="installGuide" href="https://github.com/mimimi6666/WaifuMeter#readme-ov-file" target="_blank" rel="noopener noreferrer">首裝圖解 ↗</a></p>
   <ol>
    <li>在機身「設定 → 其他 → USB 磁碟」選「電腦可編輯」，保持開機並重新插拔 USB。</li>
    <li>將下載的 WDLANG.DAT 單獨複製到儀器磁碟根目錄。</li>
@@ -165,10 +165,10 @@
  <form method="dialog">
   <div class="heading"><h2 id="helpTitle">WaifuMeter 使用說明</h2><button class="ghost" aria-label="關閉">✕</button></div>
   <details name="helpTopic"><summary>安裝與更換主題</summary>
-   <ul><li>首次安裝角色需先傳 WDANIM.DAT。已有角色時，只需匯出並傳送 WDSKIN.DAT。</li>
+   <ul><li>首次安裝請下載首裝包，先裝 DM40WD21.BIN，再分次傳送 WDANIM.DAT 和 WDLANG.DAT。日後換主題只需傳送 WDSKIN.DAT。 <a class="installGuide" href="https://github.com/mimimi6666/WaifuMeter#readme-ov-file" target="_blank" rel="noopener noreferrer">首裝圖解 ↗</a></li>
     <li>在「設定 → 其他 → USB 磁碟」選「電腦可編輯」，保持開機並重接 USB。每次只複製一個 DAT 到磁碟根目錄。</li>
     <li>看到儲存成功提示後，安全退出磁碟，拔線再重開機。</li>
-    <li>先選「儀器語言」查看效果。WD20 和 WD21 會在成功匯入 WDSKIN.DAT 時套用所選語言一次。選「不變」會保留機身設定，預覽跟著網頁語言。WD19 請直接在機身切換。</li></ul>
+    <li>選「儀器語言」可預覽效果。匯入主題時會套用一次，選「不變」可保留機身語言。</li></ul>
   </details>
   <details name="helpTopic"><summary>預覽與切換檔位</summary>
    <ul><li>點螢幕上方頁籤換頁，底部七鍵切換檔位。連點 V、A 或 W 切換模式。點量程換範圍，點「保持」或 RUN 暫停讀值。機身 MENU 開啟主頁，示波器右側 DMM 切換雙顯。</li>
@@ -186,8 +186,8 @@
     <li>表情圖集是 4 欄 × 7 列，每格 72 × 56。前 16 格為 A 到 P，後 12 格為 B、E、F、M、N、O 各自的半閉眼與閉眼。透明處會保留底圖。</li></ul>
   </details>
   <details name="helpTopic"><summary>觸摸區、換裝與小夥伴</summary>
-   <ul><li>進入「觸摸區」，直接在立繪上移動 E、N 兩框，用方向鍵微移，Shift 加方向鍵縮放，拖曳右下角調整大小，完成後按「套用觸摸區」。三秒內各點一次兩側可召喚小寵物。單張寵物圖需 WD14，雙格眨眼和調整觸摸區需 WD15 以上。</li>
-    <li>WD17 起，點「最大」讀值右邊的衣架換裝，右下角的暫停鍵可保持讀值。WD18 起，觸摸區往下延伸至 Y 254，會避開保持鍵。WD17 的下限為 Y 200，若套用範圍超出，實機會改用預設兩框。</li>
+   <ul><li>在「觸摸區」拖曳 E、N 框，用方向鍵微調位置。拖曳右下角或按 Shift 加方向鍵縮放，完成後按「套用觸摸區」。三秒內各點兩區一次可召喚小夥伴。</li>
+    <li>點「最大」讀值右側的衣架切換服裝。右下角的暫停鍵可保持讀值，換裝後仍能觸摸角色。</li>
     <li>「隨身小夥伴」下方可下載雙格範本。左格睜眼，右格閉眼。精簡模板包附 AI 提示詞，畫好後用「匯入雙格圖」一次套用。</li></ul>
   </details>
  </form>

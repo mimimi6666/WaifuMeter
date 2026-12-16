@@ -51,6 +51,20 @@ async function check(page, url, mobile) {
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     const credit=await by('artCredit').textContent()
     assert(credit.includes('ZipZipPipe') && credit.includes(['非商用','非商用','Non-commercial'][i]))
+    // Check hidden help, dialog copy, option labels and accessible names as well as visible text.
+    for (const [scope,limit] of [['17','200'],['18','254']]) {
+      await by('hitScope').selectOption(scope)
+      assert((await by('hitScope').locator('option:checked').textContent()).includes(limit))
+      const ui = await page.evaluate(() => {
+        const body = document.body.cloneNode(true)
+        body.querySelectorAll('script,style,svg').forEach(el=>el.remove())
+        return [body.textContent, ...[...body.querySelectorAll('[title],[aria-label],[placeholder],[alt]')]
+          .flatMap(el => ['title','aria-label','placeholder','alt'].map(a=>el.getAttribute(a)))].join(' ')
+      })
+      assert(!/\bWD(?:[1-9]|1\d|20)\b/i.test(ui),'Unpublished version in editor copy: '+locale)
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth))
+    }
+    assert.equal(await page.locator('a.installGuide[href="https://github.com/mimimi6666/WaifuMeter#readme-ov-file"]').count(),2)
     await press(by('setup'))
     assert((await by('langGuide').innerText()).includes('WDLANG.DAT'))
     assert.equal(await by('langGuide').locator('li').count(), 3)
@@ -61,6 +75,8 @@ async function check(page, url, mobile) {
     assert((await skin()).equals(original), 'Changing the editor locale or model altered the skin')
 
     await press(meter(i+1))
+    assert(await by('meterSet').isVisible())
+    assert((await by('meterSet').textContent()).includes(['一次','一次','once'][i]))
     last = await skin()
     const expected = Buffer.from(original)
     expected.write('LG',439)

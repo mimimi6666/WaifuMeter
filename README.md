@@ -9,17 +9,21 @@
 
 **WaifuMeter** 讓 ALIENTEK DM40 的萬用表畫面多了一位會呼吸、眨眼、回應觸摸的夥伴。先在瀏覽器試試看。點右上角的 **Claude**，再點預覽畫面裡的小衣架。喜歡這個搭配，就把主題帶到儀器上。
 
-基於 [OpenDM40 0.4.1](https://github.com/opendm40/opendm40) 的第三方韌體。**DM40A** 已有 WD20 升級至 WD21 的實機回報。**DM40B、DM40C** 目前只做過離線模擬。三款共用韌體，開機自動辨識機型。
+**WD21 是 WaifuMeter 首次公開發行的版本。** 原廠機可直接安裝，無須先刷其他版本或 OpenDM40。
 
-## 我該下載哪一份？
+這是基於 [OpenDM40 0.4.1](https://github.com/opendm40/opendm40) 的第三方韌體。DM40A、DM40B、DM40C 共用一份韌體，開機自動辨識機型。DM40A 已有實機運行回報，DM40B、DM40C 目前只有離線模擬結果。
 
-| 目前狀態 | 下載與操作 |
+## 第一次安裝用哪個檔案？
+
+**[下載 WD21 首裝包 ZIP](https://github.com/mimimi6666/WaifuMeter/raw/refs/heads/main/downloads/WaifuMeter-WD21-First-Install.zip)**，在電腦解壓縮。原廠機與已裝 OpenDM40 的儀器都用這一包，先看機身的 USB 選單決定從哪裡開始。
+
+| 你在儀器上看到什麼？ | 怎麼做？ |
 | --- | --- |
-| 首次安裝 | [首裝包 ZIP](https://github.com/mimimi6666/WaifuMeter/raw/refs/heads/main/downloads/WaifuMeter-WD21-First-Install.zip)　在電腦解壓縮，依下圖分次安裝 |
-| WD20 升級 | [DM40WD21.BIN](https://github.com/mimimi6666/WaifuMeter/raw/refs/heads/main/downloads/DM40WD21.BIN)　[升級韌體](#upgrade)。角色與三語正常就可沿用素材 |
-| WD21 換主題 | [編輯器](https://mimimi6666.github.io/WaifuMeter/) 匯出的 `WDSKIN.DAT`　[換主題](#themes)免重刷 |
+| 原廠選單有 **USB Connect** | 從 [01 A 原廠機](#stock) 開始，再做 02、03 |
+| 已裝 OpenDM40，選單有 **USB disk** | 從 [01 B 已裝 OpenDM40](#opendm40) 開始，再做 02、03 |
+| 裝置資訊已顯示 **`0.4.1-wd21`** | 免重刷。缺角色或語言就[補素材](#assets)，想換外觀直接[編輯主題](#themes) |
 
-## 第一次安裝
+## 首裝圖解
 
 **一包下載，三次傳送。** 只有第一個檔案是韌體。裝好白龍和三語後就能使用，預設主題不需要 `WDSKIN.DAT`。
 
@@ -30,19 +34,26 @@
 > [!WARNING]
 > 開始前請充足電、停止量測與記錄，移除表筆、探棒與訊號線，只接 USB。先備份記錄和原主題，核對[檔案雜湊](downloads/SHA256SUMS.txt)。更新期間保持供電。請勿把 ZIP 或整個資料夾拖進儀器。
 
-### 01　安裝韌體
+### 01　安裝韌體，A、B 擇一
 
-**還在用原廠韌體**
+<a id="stock"></a>
+
+**A　原廠機**
 
 1. 進入 **Settings → Other Settings → USB Connect**，接上 USB。將 `DM40WD21.BIN` 單獨複製到儀器磁碟最上層。如已有其他 `dm40*.bin`，請先停止並核對檔案。
 2. 在電腦安全退出磁碟，關機再開機。首次啟動至少 10 秒內請勿關機。若仍在更新或載入，請繼續等候。
 3. 進入量測畫面後，確認裝置資訊顯示原機型與 `0.4.1-wd21`。把儀器的 `INFO` 資料夾完整備份到電腦，私下保存。接著直接做 **02**。
 
 <a id="upgrade"></a>
+<a id="opendm40"></a>
 
-**已裝 OpenDM40 或舊版 WD**
+**B　已裝 OpenDM40**
 
-先備份 `INFO`，照下圖切到 **PC can edit (replug)**，保持開機並重接 USB。只複製 `DM40WD21.BIN` 到最上層。看到 **Firmware received. Install it now?** 後，請在 60 秒內點螢幕上的 **Yes**。等它自行重啟並核對版本。原本角色和語言都正常就完成了。
+1. 把儀器的 `INFO` 資料夾備份到電腦。在 **Settings → Other → USB disk** 選 **PC can edit (replug)**，保持開機並重接 USB。
+2. 將首裝包裡的 `DM40WD21.BIN` 單獨複製到儀器磁碟最上層。看到 **Firmware received. Install it now?**，請在 60 秒內點螢幕上的 **Yes**。
+3. 等它自行重啟，確認原機型與 `0.4.1-wd21`，接著做 **02**。
+
+<a id="assets"></a>
 
 ### 02　讓白龍出現在萬用表上
 
@@ -54,7 +65,7 @@
 
 ### 03　安裝三語字圖
 
-重新做一次 **02** 的三個動作，這次只傳 [WDLANG.DAT](https://github.com/mimimi6666/WaifuMeter/raw/refs/heads/main/work/wd21fw/firmware/src/WDLANG.DAT)。重開後進入 **設定 → 其他 → 語言**，試著切換繁中、簡中或 English，核對 MENU 主頁與萬用表底部七鍵。
+照 **02** 的方式切換 USB、傳檔並重開機，這次只傳 [WDLANG.DAT](https://github.com/mimimi6666/WaifuMeter/raw/refs/heads/main/work/wd21fw/firmware/src/WDLANG.DAT)。重開後進入 **設定 → 其他 → 語言**，試著切換繁中、簡中或 English，核對 MENU 主頁與萬用表底部七鍵。
 
 > [!TIP]
 > 每次重開機，USB 都會回到唯讀。下一次傳檔前要重新選「電腦可編輯」並拔插 USB。每次只傳一個 DAT。
