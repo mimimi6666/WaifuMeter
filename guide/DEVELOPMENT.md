@@ -23,7 +23,7 @@ python tools/package.py --check
 
 ## 重建與檢查
 
-- 網頁可在解壓縮後於原始碼包根目錄執行 `node work/wd21-studio/build.cjs`。同時產生 `docs/index.html` 和 `outputs/WD21/WaifuMeter.html`。保留的 WD17 路徑是角色、圖示和模擬畫面來源。它們不提供可安裝韌體。
+- 在原始碼根目錄執行 `node work/wd21-studio/build.cjs`，會同時產生 `docs/index.html` 和 `outputs/WD21/WaifuMeter.html`。Claude 的兩份配色素材放在 `work/claude-skins/`。其餘角色、圖示和模擬畫面也都從 `work/` 讀取。
 - 語言包已內附在 work/wd21fw/firmware/src/WDLANG.DAT。僅在需要改字圖時執行 `node work/wd19-pack.cjs`，同時更新 wd19_pack.rs。若更動語言包，請同步更新網頁的長度、CRC、索引和內嵌語言包，再重建編輯器。生成器使用 Windows 字型、Node.js 24 和 @napi-rs/canvas。不同字型檔可能改變輸出，必須讓韌體和語言包的校驗碼一致。畫面字圖來源是兩份 wd19-zh-*.json。每個中文字庫有 511 個鍵，每鍵兩種尺寸。兩個索引都採用相對位址，兩份字庫的起始位址相隔 106 個 4 KiB 區塊。固定標籤緊接在後，共三組，每組 48 槽，每槽 256 位元組，45 槽有使用。英文一般文字由原字型繪製。
 - 韌體建置使用 PowerShell 7、Windows GNU 版 Rust / Cargo 1.99.0，含 rust-src、LLVM tools、thumbv7em-none-eabihf 目標及對應 Cargo 離線快取。工具鏈放在 work/rust-local，快取在 work/arm-cargo。將環境變數 WAIFUMETER_PYTHON 指向 Python 3 執行檔。也可把 WAIFUMETER_TOOLROOT 指向外部工具目錄，它需包含 rust-local、arm-cargo 與 arm-rustup。工作目錄需可寫。工具鏈、作業系統字型與套件不在本包內。
 - 先執行 `./work/wd21-build.ps1`，確認沒有錯誤，再執行 `./work/wd21-finalize.ps1`，輸出在 work/arm-check-wd21/DM40WD21.BIN。編譯選項和編譯器版本會影響尺寸，不能跳過 link-native.x 空間門檻、arm-check.py 堆疊檢查、封裝往返比對及 pa5-elf.py 檢查。

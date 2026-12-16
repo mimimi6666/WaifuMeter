@@ -2,8 +2,8 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const {brush,portrait,onMeter,unpack,validate,mix}=vm.runInNewContext(fs.readFileSync(__dirname+'/codec.js','utf8')+'\n'+fs.readFileSync(__dirname+'/brush.js','utf8')+'\n;({brush,portrait,onMeter,unpack,validate,mix})')
 const dir=__dirname+'/../'
 const packed=f=>unpack(validate(fs.readFileSync(dir+f)))
-const al=packed('wd15-probe.DAT'),be=packed('../outputs/WD17-Claude/Mint/WDSKIN.DAT')
-const A=al.theme,B=be.theme,C=packed('../outputs/WD17-Claude/Amber/WDSKIN.DAT').theme
+const al=packed('wd15-probe.DAT'),be=packed('claude-skins/Mint/WDSKIN.DAT')
+const A=al.theme,B=be.theme,C=packed('claude-skins/Amber/WDSKIN.DAT').theme
 const pair=(a,b,c)=>(a*65536+b)*65536+c
 function ppm(f){
  const raw=fs.readFileSync(f)

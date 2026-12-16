@@ -4,7 +4,7 @@
 const fs=require('node:fs'),z=require('node:zlib'),vm=require('node:vm'),assert=require('node:assert/strict'),path=require('node:path')
 const read=f=>fs.readFileSync(path.join(__dirname,f))
 const {brush,portrait,unpack,validate,mix}=vm.runInNewContext(read('wd17-studio/codec.js')+'\n'+read('wd17-studio/brush.js')+'\n;({brush,portrait,unpack,validate,mix})')
-const [A,B,C]=['wd15-probe.DAT','../outputs/WD17-Claude/Mint/WDSKIN.DAT','../outputs/WD17-Claude/Amber/WDSKIN.DAT'].map(f=>unpack(validate(read(f))).theme)
+const [A,B,C]=['wd15-probe.DAT','claude-skins/Mint/WDSKIN.DAT','claude-skins/Amber/WDSKIN.DAT'].map(f=>unpack(validate(read(f))).theme)
 const pair=(a,b,c)=>(a*65536+b)*65536+c
 const candidates=new Map()
 const add=v=>{const key=pair(brush(A,v),brush(B,v),brush(C,v));if(!candidates.has(key))candidates.set(key,v)}

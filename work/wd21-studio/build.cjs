@@ -32,7 +32,7 @@ const icons=numbers('ICON'),duo=numbers('DUO')
 const controls=txt('../wd17fw/firmware/src/dragon_art.rs').split('static ICON:[[u16;12];5]=')[1].split('];')[0].match(/0x[0-9a-f]+|\d+/gi).map(Number)
 assert.equal(controls.length,60)
 assert.equal(icons.length,132);assert.equal(duo.length,30)
-const claude=read('../../outputs/WD17-Claude/Amber/WDSKIN.DAT')
+const claude=read('../claude-skins/Amber/WDSKIN.DAT')
 assert.equal(claude.length,pack.length)
 const alternate="const ccBase=validate(Uint8Array.from(atob('"+claude.toString('base64')+"'),c=>c.charCodeAt(0))),ccHomePaper=roles(ccBase)[0],ccHomeArt=unpack(ccBase).body[0];"
 const getScript=s=>s==='claudePack'?alternate:txt(s)
