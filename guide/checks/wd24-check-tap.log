@@ -1,0 +1,3 @@
+PASS release App::tap base default 3 columns, 6 transitions, four near misses, no writes outside strip
+PASS release App::tap frag default 3 columns, 6 transitions, four near misses, no writes outside strip
+PASS release App::tap pack default 3 columns, 6 transitions, four near misses, no writes outside strip

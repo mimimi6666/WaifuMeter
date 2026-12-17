@@ -1,0 +1,4 @@
+Testing WD24 index SHA256 8661389e06951635cc0bce6f8a9612e66428aa8d58db3286e22d10db70625507
+PASS desktop / DM40A,B,C / zh-Hant,zh-Hans,en / WD24 stats, trend, CSV, hanger, hold, WDLANG and WDSKIN hashes, import, links, credits and templates
+PASS mobile touch / DM40A,B,C / zh-Hant,zh-Hans,en / WD24 stats, trend, CSV, hanger, hold, WDLANG and WDSKIN hashes, import, links, credits and templates
+PASS /WaifuMeter/ and direct index.html. No external requests or uncaught errors.

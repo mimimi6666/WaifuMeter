@@ -7,7 +7,7 @@ const wmUI={
  "點左下角切換統計與趨勢圖，向下滑試看 CSV 記錄。":["点左下角切换统计与趋势图，向下滑预览 CSV 记录。","Tap the lower left for statistics or trend. Swipe down to preview CSV recording."],
 
  // index
- "WaifuMeter · DM40 主題編輯器 · WD23":["WaifuMeter · DM40 主题编辑器 · WD23","WaifuMeter · DM40 Theme Editor · WD23"],
+ "WaifuMeter · DM40 主題編輯器 · WD24":["WaifuMeter · DM40 主题编辑器 · WD24","WaifuMeter · DM40 Theme Editor · WD24"],
  "用 WaifuMeter 編輯 DM40A、DM40B、DM40C 的互動角色、表情、觸摸區與配色，在瀏覽器預覽並匯出 WDSKIN.DAT。":["用 WaifuMeter 编辑 DM40A、DM40B、DM40C 的互动角色、表情、触摸区与配色，在浏览器中预览并导出 WDSKIN.DAT。","Customize DM40A, DM40B and DM40C characters, expressions, touch zones and colors in WaifuMeter. Preview your theme in the browser and export WDSKIN.DAT."],
  "開啟素材包":["打开素材包","Open DAT"],
  "匯出 WDSKIN.DAT":["导出 WDSKIN.DAT","Export WDSKIN.DAT"],

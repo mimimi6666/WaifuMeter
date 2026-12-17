@@ -42,7 +42,7 @@ async function check(page, url, mobile) {
   assert.equal(await page.locator('#presets button').count(), 8)
 
   // Both pointer input on the LCD and keyboard-accessible buttons should
-  // follow the two WD23 controls on the right. This is preview state only.
+  // follow the two WD24 controls on the right. This is preview state only.
   const lcd = by('lcd')
   const tapPanel = async (x, y) => {
     const box = await lcd.boundingBox()
@@ -91,7 +91,7 @@ async function check(page, url, mobile) {
     await by('modelSelect').selectOption(model)
     await by('langSelect').selectOption(locale)
     assert.equal(await by('bezelModel').textContent(), model)
-    assert((await page.title()).includes(model) && (await page.title()).endsWith('WD23'))
+    assert((await page.title()).includes(model) && (await page.title()).endsWith('WD24'))
     assert.equal(await page.locator('html').getAttribute('lang'), locale)
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     const credit=await by('artCredit').textContent()
@@ -176,7 +176,7 @@ async function run() {
   await new Promise((ok,no) => server.once('error',no).listen(0,'127.0.0.1',ok))
   let browser
   try {
-    console.log('Testing WD23 index SHA256 ' + sha(html))
+    console.log('Testing WD24 index SHA256 ' + sha(html))
     const origin = 'http://127.0.0.1:' + server.address().port
     browser = await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH || undefined})
     for (const mobile of [false,true]) {
@@ -196,7 +196,7 @@ async function run() {
       await ctx.close()
       assert.deepEqual(issues, [])
       console.log('PASS ' + (mobile ? 'mobile touch' : 'desktop') +
-        ' / DM40A,B,C / zh-Hant,zh-Hans,en / WD23 stats, trend, CSV, hanger, hold, WDLANG and WDSKIN hashes, import, links, credits and templates')
+        ' / DM40A,B,C / zh-Hant,zh-Hans,en / WD24 stats, trend, CSV, hanger, hold, WDLANG and WDSKIN hashes, import, links, credits and templates')
     }
     assert.deepEqual(served, [prefix,prefix+'index.html',prefix,prefix+'index.html'])
     console.log('PASS /WaifuMeter/ and direct index.html. No external requests or uncaught errors.')

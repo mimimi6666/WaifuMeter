@@ -1,0 +1,154 @@
+lang e9132939f830ef0d756bf41af26fe80852fa8be5de47a972f83e1bf7b57ff2ef
+PASS good on WDLANG  DAT, free clusters 3383
+PASS fragmented on WDLANG  DAT, free clusters 823
+PASS wrong_size on WDLANG  DAT, free clusters 3604
+PASS bad_crc on WDLANG  DAT, free clusters 3604
+PASS last_bad on WDLANG  DAT, free clusters 3604
+PASS chain on WDLANG  DAT, free clusters 3604
+PASS incomplete on WDLANG  DAT, free clusters 3604
+PASS last_missing on WDLANG  DAT, free clusters 3604
+PASS blocked on WDLANG  DAT, free clusters 3383
+PASS park on WDLANG  DAT, free clusters 3383
+PASS eject on WDLANG  DAT, free clusters 3383
+PASS full on WDLANG  DAT, free clusters 0
+PASS power_cut on WDLANG  DAT, free clusters 3604
+PASS full_root on WDLANG  DAT, free clusters 3604
+PASS duplicate on WDLANG  DAT, free clusters 3383
+PASS foreign on WDLANG  DAT, free clusters 3383
+PASS same_session on WDLANG  DAT, free clusters 3383
+PASS wrong_name on WDLANG  DAT, free clusters 3604
+PASS art_size on WDLANG  DAT, free clusters 3604
+PASS skin_size on WDLANG  DAT, free clusters 3604
+PASS corrupt_old on WDLANG  DAT, free clusters 3383
+PASS broken_old on WDLANG  DAT, free clusters 3383
+PASS directory on WDLANG  DAT, free clusters 3383
+PASS readback on WDLANG  DAT, free clusters 3383
+PASS writefail on WDLANG  DAT, free clusters 3383
+asset e47451ac70623e85e0b1b049ae0ce47511ce4b3c1e9a8531ea6d4fcb92d881f4
+PASS good on WDANIM  DAT, free clusters 3383
+PASS fragmented on WDANIM  DAT, free clusters 794
+PASS wrong_size on WDANIM  DAT, free clusters 3633
+PASS bad_crc on WDANIM  DAT, free clusters 3633
+PASS last_bad on WDANIM  DAT, free clusters 3633
+PASS chain on WDANIM  DAT, free clusters 3633
+PASS incomplete on WDANIM  DAT, free clusters 3633
+PASS last_missing on WDANIM  DAT, free clusters 3633
+PASS blocked on WDANIM  DAT, free clusters 3383
+PASS park on WDANIM  DAT, free clusters 3383
+PASS eject on WDANIM  DAT, free clusters 3383
+PASS full on WDANIM  DAT, free clusters 0
+PASS power_cut on WDANIM  DAT, free clusters 3633
+PASS full_root on WDANIM  DAT, free clusters 3633
+PASS duplicate on WDANIM  DAT, free clusters 3383
+PASS foreign on WDANIM  DAT, free clusters 3383
+PASS same_session on WDANIM  DAT, free clusters 3383
+PASS wrong_name on WDANIM  DAT, free clusters 3633
+PASS skin_size on WDANIM  DAT, free clusters 3633
+PASS corrupt_old on WDANIM  DAT, free clusters 3383
+PASS broken_old on WDANIM  DAT, free clusters 3383
+PASS directory on WDANIM  DAT, free clusters 3383
+skin synthetic
+PASS good on WDSKIN  DAT, free clusters 3383
+PASS fragmented on WDSKIN  DAT, free clusters 945
+PASS wrong_size on WDSKIN  DAT, free clusters 3482
+PASS bad_crc on WDSKIN  DAT, free clusters 3482
+PASS last_bad on WDSKIN  DAT, free clusters 3482
+PASS chain on WDSKIN  DAT, free clusters 3482
+PASS incomplete on WDSKIN  DAT, free clusters 3482
+PASS last_missing on WDSKIN  DAT, free clusters 3482
+PASS blocked on WDSKIN  DAT, free clusters 3383
+PASS park on WDSKIN  DAT, free clusters 3383
+PASS eject on WDSKIN  DAT, free clusters 3383
+PASS full on WDSKIN  DAT, free clusters 0
+PASS power_cut on WDSKIN  DAT, free clusters 3482
+PASS full_root on WDSKIN  DAT, free clusters 3482
+PASS duplicate on WDSKIN  DAT, free clusters 3383
+PASS foreign on WDSKIN  DAT, free clusters 3383
+PASS same_session on WDSKIN  DAT, free clusters 3383
+PASS wrong_name on WDSKIN  DAT, free clusters 3482
+PASS art_size on WDSKIN  DAT, free clusters 3482
+PASS invalid_magic on WDSKIN  DAT, free clusters 3482
+PASS invalid_version on WDSKIN  DAT, free clusters 3482
+PASS crc_mismatch on WDSKIN  DAT, free clusters 3482
+PASS zero_tail on WDSKIN  DAT, free clusters 3383
+PASS replace on WDSKIN  DAT, free clusters 3383
+PASS twice on WDSKIN  DAT, free clusters 3383
+PASS full_replace on WDSKIN  DAT, free clusters 3383
+PASS readback on WDSKIN  DAT, free clusters 3284
+PASS writefail on WDSKIN  DAT, free clusters 3284
+PASS corrupt_old on WDSKIN  DAT, free clusters 3383
+PASS duplicate_root on WDSKIN  DAT, free clusters 3284
+PASS directory on WDSKIN  DAT, free clusters 3383
+PASS broken_old on WDSKIN  DAT, free clusters 3383
+PASS replacement_crc on WDSKIN  DAT, free clusters 3383
+PASS replacement_partial on WDSKIN  DAT, free clusters 3383
+PASS replacement_bad_header on WDSKIN  DAT, free clusters 3383
+PASS replacement_short on WDSKIN  DAT, free clusters 3383
+PASS replacement_power_cut on WDSKIN  DAT, free clusters 3383
+PASS replacement_park on WDSKIN  DAT, free clusters 3383
+PASS replacement_fragmented on WDSKIN  DAT, free clusters 1044
+PASS replacement_bright_bg on WDSKIN  DAT, free clusters 3383
+PASS replacement_bright_btn on WDSKIN  DAT, free clusters 3383
+PASS replacement_dim_value on WDSKIN  DAT, free clusters 3383
+PASS replacement_dim_text on WDSKIN  DAT, free clusters 3383
+PASS replacement_dim_labels on WDSKIN  DAT, free clusters 3383
+PASS replacement_dim_pick on WDSKIN  DAT, free clusters 3383
+PASS replacement_fade on WDSKIN  DAT, free clusters 3383
+PASS replacement_depth on WDSKIN  DAT, free clusters 3383
+PASS replacement_flag on WDSKIN  DAT, free clusters 3383
+PASS restore on WDSKIN  DAT, free clusters 3383
+[TW 2->0] PASS good on WDSKIN  DAT, free clusters 3383
+[TW 2->0] PASS replace on WDSKIN  DAT, free clusters 3383
+[TW 2->0] PASS twice on WDSKIN  DAT, free clusters 3383
+[TW 2->2] PASS restore on WDSKIN  DAT, free clusters 3383
+[TW 2->0] PASS fragmented on WDSKIN  DAT, free clusters 945
+[TW 2->0] PASS replacement_fragmented on WDSKIN  DAT, free clusters 1044
+[TW 2->2] PASS bad_crc on WDSKIN  DAT, free clusters 3482
+[TW 2->2] PASS replacement_crc on WDSKIN  DAT, free clusters 3383
+[TW 2->2] PASS readback on WDSKIN  DAT, free clusters 3284
+[TW 2->2] PASS writefail on WDSKIN  DAT, free clusters 3284
+[TW 2->2] PASS duplicate_root on WDSKIN  DAT, free clusters 3284
+[TW 2->2] PASS replacement_partial on WDSKIN  DAT, free clusters 3383
+[TW 2->2] PASS replacement_power_cut on WDSKIN  DAT, free clusters 3383
+[TW 2->2] PASS corrupt_old on WDSKIN  DAT, free clusters 3383
+[CN 2->1] PASS good on WDSKIN  DAT, free clusters 3383
+[CN 2->1] PASS replace on WDSKIN  DAT, free clusters 3383
+[CN 2->1] PASS twice on WDSKIN  DAT, free clusters 3383
+[CN 2->2] PASS restore on WDSKIN  DAT, free clusters 3383
+[CN 2->1] PASS fragmented on WDSKIN  DAT, free clusters 945
+[CN 2->1] PASS replacement_fragmented on WDSKIN  DAT, free clusters 1044
+[CN 2->2] PASS bad_crc on WDSKIN  DAT, free clusters 3482
+[CN 2->2] PASS replacement_crc on WDSKIN  DAT, free clusters 3383
+[CN 2->2] PASS readback on WDSKIN  DAT, free clusters 3284
+[CN 2->2] PASS writefail on WDSKIN  DAT, free clusters 3284
+[CN 2->2] PASS duplicate_root on WDSKIN  DAT, free clusters 3284
+[CN 2->2] PASS replacement_partial on WDSKIN  DAT, free clusters 3383
+[CN 2->2] PASS replacement_power_cut on WDSKIN  DAT, free clusters 3383
+[CN 2->2] PASS corrupt_old on WDSKIN  DAT, free clusters 3383
+[EN 1->2] PASS good on WDSKIN  DAT, free clusters 3383
+[EN 1->2] PASS replace on WDSKIN  DAT, free clusters 3383
+[EN 1->2] PASS twice on WDSKIN  DAT, free clusters 3383
+[EN 1->1] PASS restore on WDSKIN  DAT, free clusters 3383
+[EN 1->2] PASS fragmented on WDSKIN  DAT, free clusters 945
+[EN 1->2] PASS replacement_fragmented on WDSKIN  DAT, free clusters 1044
+[EN 1->1] PASS bad_crc on WDSKIN  DAT, free clusters 3482
+[EN 1->1] PASS replacement_crc on WDSKIN  DAT, free clusters 3383
+[EN 1->1] PASS readback on WDSKIN  DAT, free clusters 3284
+[EN 1->1] PASS writefail on WDSKIN  DAT, free clusters 3284
+[EN 1->1] PASS duplicate_root on WDSKIN  DAT, free clusters 3284
+[EN 1->1] PASS replacement_partial on WDSKIN  DAT, free clusters 3383
+[EN 1->1] PASS replacement_power_cut on WDSKIN  DAT, free clusters 3383
+[EN 1->1] PASS corrupt_old on WDSKIN  DAT, free clusters 3383
+[low 2->2] PASS good on WDSKIN  DAT, free clusters 3383
+[low 2->2] PASS replace on WDSKIN  DAT, free clusters 3383
+[high 2->2] PASS good on WDSKIN  DAT, free clusters 3383
+[high 2->2] PASS replace on WDSKIN  DAT, free clusters 3383
+[max 2->2] PASS good on WDSKIN  DAT, free clusters 3383
+[max 2->2] PASS replace on WDSKIN  DAT, free clusters 3383
+[badL 2->2] PASS good on WDSKIN  DAT, free clusters 3383
+[badL 2->2] PASS replace on WDSKIN  DAT, free clusters 3383
+[badG 2->2] PASS good on WDSKIN  DAT, free clusters 3383
+[badG 2->2] PASS replace on WDSKIN  DAT, free clusters 3383
+[none 2->2] PASS good on WDSKIN  DAT, free clusters 3383
+[none 2->2] PASS replace on WDSKIN  DAT, free clusters 3383
+PASS 150 WD24 virtual USB uploads on synthetic RAM disks.

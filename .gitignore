@@ -65,3 +65,22 @@ Thumbs.db
 /work/wd23-csv-arm*/
 /work/wd23-toggle/
 /work/wd23-perf-tmp/
+
+# WD24 host/target build products and synthetic test fixtures
+/work/wd24-*-host/
+/work/wd24-ui-tmp/
+/work/wd24-ui-main.rs
+/work/wd24-*.log
+/work/wd24*.log
+/work/wd24-nm9.txt
+/work/wd24-model-test/
+/work/wd24-first-install/
+/work/wd24-screens*/
+/work/wd24-editor-shots/*.png
+/outputs/WD24/
+/work/wd24-csv-arm*/
+/work/wd24-toggle/
+/work/wd24-perf-tmp/
+/work/wd24-pw-test-wd*/
+/work/wd24-pw-test-analog-wd*/
+/work/wd24-meter-*/

@@ -1,0 +1,56 @@
+PASS: 940 bar draws including 471 identical positions, OL/zero, direction changes and page re-entry.
+wd21 flat 10000ms LCD=403200 windows=400 pages=0 stats=0 graph=0 updates=0 auxSPI=0/0 peak=4032
+wd21 flat5 10000ms LCD=403600 windows=400 pages=0 stats=0 graph=0 updates=0 auxSPI=0/0 peak=4036
+wd21 subdigit 10000ms LCD=403600 windows=400 pages=0 stats=0 graph=0 updates=0 auxSPI=0/0 peak=4036
+wd21 noise 10000ms LCD=893128 windows=620 pages=152 stats=0 graph=0 updates=0 auxSPI=0/0 peak=10724
+wd21 drift 10000ms LCD=993112 windows=755 pages=117 stats=249600 graph=0 updates=0 auxSPI=0/0 peak=13184
+wd21 step 10000ms LCD=395800 windows=410 pages=3 stats=0 graph=0 updates=0 auxSPI=0/0 peak=15380
+wd21 diode 10000ms LCD=1073760 windows=764 pages=122 stats=0 graph=0 updates=0 auxSPI=0/0 peak=11544
+wd21 neg 10000ms LCD=728720 windows=590 pages=126 stats=0 graph=0 updates=0 auxSPI=0/0 peak=7460
+wd21 slow 10000ms LCD=893124 windows=620 pages=152 stats=0 graph=0 updates=0 auxSPI=0/0 peak=10724
+wd21 fast 10000ms LCD=2615420 windows=2274 pages=197 stats=0 graph=0 updates=0 auxSPI=0/0 peak=10724
+wd21 ol 10000ms LCD=323200 windows=200 pages=0 stats=0 graph=0 updates=0 auxSPI=0/0 peak=3232
+wd21 hold 10000ms LCD=400328 windows=400 pages=0 stats=0 graph=0 updates=0 auxSPI=0/0 peak=4004
+wd21 animated-flat 10000ms LCD=2287584 windows=19432 pages=12 stats=0 graph=0 updates=0 auxSPI=0/0 peak=8064
+wd21 animated-noise 10000ms LCD=2777512 windows=19652 pages=164 stats=0 graph=0 updates=0 auxSPI=0/0 peak=14724
+wd21 animated-swing 10000ms LCD=3152448 windows=19832 pages=171 stats=0 graph=0 updates=0 auxSPI=0/0 peak=17116
+PASS: 940 bar draws including 471 identical positions, OL/zero, direction changes and page re-entry.
+PASS: summary/graph toggles, 200 ms throttle, rollover and incremental graph pixels.
+PASS: immediate V→mV and Ω→kΩ chart resets.
+PASS: work\wd15-probe.DAT: custom RGB565 colours for summary, trend and back in TW, CN and EN.
+PASS: summary/graph toggles, 200 ms throttle, rollover and incremental graph pixels.
+PASS: immediate V→mV and Ω→kΩ chart resets.
+PASS: work\wd18-editor-shots\lower.dat: custom RGB565 colours for summary, trend and back in TW, CN and EN.
+PASS: summary/graph toggles, 200 ms throttle, rollover and incremental graph pixels.
+PASS: immediate V→mV and Ω→kΩ chart resets.
+wd24-summary flat 10000ms LCD=0 windows=0 pages=0 stats=0 graph=0 updates=0 auxSPI=0/0 peak=0
+wd24-summary flat5 10000ms LCD=0 windows=0 pages=0 stats=0 graph=0 updates=0 auxSPI=0/0 peak=0
+wd24-summary subdigit 10000ms LCD=0 windows=0 pages=0 stats=0 graph=0 updates=0 auxSPI=0/0 peak=0
+wd24-summary noise 10000ms LCD=556712 windows=365 pages=152 stats=1920 graph=0 updates=0 auxSPI=0/0 peak=6720
+wd24-summary drift 10000ms LCD=734572 windows=363 pages=117 stats=384000 graph=0 updates=0 auxSPI=0/0 peak=10560
+wd24-summary step 10000ms LCD=217308 windows=118 pages=3 stats=192000 graph=0 updates=0 auxSPI=0/0 peak=15020
+wd24-summary diode 10000ms LCD=760360 windows=364 pages=122 stats=0 graph=0 updates=0 auxSPI=0/0 peak=8410
+wd24-summary neg 10000ms LCD=328320 windows=190 pages=126 stats=0 graph=0 updates=0 auxSPI=0/0 peak=3456
+wd24-summary slow 10000ms LCD=558236 windows=372 pages=152 stats=0 graph=0 updates=0 auxSPI=0/0 peak=6720
+wd24-summary fast 10000ms LCD=908224 windows=958 pages=197 stats=0 graph=0 updates=0 auxSPI=0/0 peak=6720
+wd24-summary ol 10000ms LCD=0 windows=0 pages=0 stats=0 graph=0 updates=0 auxSPI=0/0 peak=0
+wd24-summary hold 10000ms LCD=61992 windows=144 pages=0 stats=0 graph=0 updates=0 auxSPI=0/0 peak=1724
+wd24-summary animated-flat 10000ms LCD=1884384 windows=19032 pages=12 stats=0 graph=0 updates=0 auxSPI=0/0 peak=4032
+wd24-summary animated-noise 10000ms LCD=2441096 windows=19397 pages=164 stats=1920 graph=0 updates=0 auxSPI=0/0 peak=10720
+wd24-summary animated-swing 10000ms LCD=3116448 windows=19932 pages=171 stats=192000 graph=0 updates=0 auxSPI=0/0 peak=16756
+wd24-trend flat 10000ms LCD=0 windows=0 pages=0 stats=0 graph=0 updates=0 auxSPI=0/0 peak=0
+wd24-trend flat5 10000ms LCD=0 windows=0 pages=0 stats=0 graph=0 updates=0 auxSPI=0/0 peak=0
+wd24-trend subdigit 10000ms LCD=55576 windows=5400 pages=0 stats=0 graph=55576 updates=50 auxSPI=0/0 peak=1236
+wd24-trend noise 10000ms LCD=610387 windows=5764 pages=152 stats=0 graph=55595 updates=50 auxSPI=0/0 peak=7961
+wd24-trend drift 10000ms LCD=532972 windows=263 pages=117 stats=182400 graph=0 updates=0 auxSPI=0/0 peak=8544
+wd24-trend step 10000ms LCD=38876 windows=670 pages=3 stats=0 graph=13568 updates=24 auxSPI=0/0 peak=14842
+wd24-trend diode 10000ms LCD=815955 windows=5764 pages=122 stats=0 graph=55595 updates=50 auxSPI=0/0 peak=9522
+wd24-trend neg 10000ms LCD=383915 windows=5590 pages=126 stats=0 graph=55595 updates=50 auxSPI=0/0 peak=4697
+wd24-trend slow 10000ms LCD=627517 windows=5772 pages=152 stats=0 graph=69281 updates=50 auxSPI=0/0 peak=8122
+wd24-trend fast 10000ms LCD=1004546 windows=6358 pages=197 stats=0 graph=96322 updates=50 auxSPI=0/0 peak=8650
+wd24-trend ol 10000ms LCD=0 windows=0 pages=0 stats=0 graph=0 updates=0 auxSPI=0/0 peak=0
+wd24-trend hold 10000ms LCD=61992 windows=144 pages=0 stats=0 graph=0 updates=0 auxSPI=0/0 peak=1724
+wd24-trend animated-flat 10000ms LCD=1884384 windows=19032 pages=12 stats=0 graph=0 updates=0 auxSPI=0/0 peak=4032
+wd24-trend animated-noise 10000ms LCD=2494771 windows=24796 pages=164 stats=0 graph=55595 updates=50 auxSPI=0/0 peak=11961
+wd24-trend animated-swing 10000ms LCD=2980043 windows=25232 pages=171 stats=0 graph=55595 updates=50 auxSPI=0/0 peak=15978
+PASS: WD21 and both WD24 modes have matching bar pixels across all 15 replay sequences.

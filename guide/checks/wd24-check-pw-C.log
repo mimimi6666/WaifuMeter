@@ -1,0 +1,7 @@
+DM40WD24.BIN 5a2b274296b588e62421b510401201967488b4c23affc5ba2ef9aeb78286991c
+PASS wd24 C 0 V key 0x3eb661bf -> 0x0 first-reading unexpected pixel changes 0 matches clean labels True
+PASS wd24 C 4 Diode key 0x3eb661bf -> 0x0 first-reading unexpected pixel changes 0 matches clean labels True
+PASS wd24 C 1 A key 0x3eb661bf -> 0x0 first-reading unexpected pixel changes 0 matches clean labels True
+PASS wd24 C 2 Ohm key 0x3eb661bf -> 0x0 first-reading unexpected pixel changes 0 matches clean labels True
+PASS wd24 C 3 Cap key 0x3eb661bf -> 0x0 first-reading unexpected pixel changes 0 matches clean labels True
+PASS wd24 C 5 Hz key 0x3eb661bf -> 0x0 first-reading unexpected pixel changes 0 matches clean labels True

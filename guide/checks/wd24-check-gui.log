@@ -1,0 +1,16 @@
+PASS tw 68 seven-key states, °C/F, continuity, V/A/W coupling, ON, inactive symbol de3c, caption ffdf, selected 1064
+PASS tw two generator and six settings pages via direct and strip rendering
+PASS cn 68 seven-key states, °C/F, continuity, V/A/W coupling, ON, inactive symbol de3c, caption ffdf, selected 1064
+PASS cn two generator and six settings pages via direct and strip rendering
+PASS en 68 seven-key states, °C/F, continuity, V/A/W coupling, ON, inactive symbol de3c, caption ffdf, selected 1064
+PASS en two generator and six settings pages via direct and strip rendering
+WD24 frames 96 in work\wd24-screens
+PASS home 3 different locales
+PASS dmm 3 different locales
+PASS dmm-symbols 3 different locales
+PASS dmm-temp 3 different locales
+PASS gen-Sine 3 different locales
+PASS gen-Square 3 different locales
+PASS gallery 3 different locales
+PASS other 3 different locales
+PASS three distinct model badges in each locale, no other changed pixels

@@ -1,0 +1,18 @@
+WD24 linked ARM WDSKIN language request tests with synthetic FAT16. No physical I/O.
+DM40WD24.BIN 5a2b274296b588e62421b510401201967488b4c23affc5ba2ef9aeb78286991c
+WDLANG.DAT e9132939f830ef0d756bf41af26fe80852fa8be5de47a972f83e1bf7b57ff2ef
+lower.dat 961380df9f17dae82a202902645e273d0bac0fda3855e237d28c119955b611a3
+PASS header CRC rejected language=0
+PASS last page CRC rejected language=0
+PASS Simplified accepted language=1
+PASS legacy accepted language=1
+PASS unknown marker accepted language=1
+PASS zero request accepted language=1
+PASS out-of-range request accepted language=1
+PASS restore accepted language=1
+PASS Traditional accepted language=0
+PASS editor English accepted language=2
+PASS web editor English.dat byte-for-byte SHA256 05D0C59C8582189F9E4D587647E66CC2C3C1A769123400DFB7E899339612B6CB
+PASS cold restart from linked save with English skin. On-device tap selects Traditional.
+PASS cold restart retains manual Traditional despite unchanged English skin request.
+PASS 10 linked ARM upload requests, 3 ARM boots, no actual USB or hardware test.
