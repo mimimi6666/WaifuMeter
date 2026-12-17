@@ -11,7 +11,7 @@ const wmMeter={
  "切換語言":["切换语言","Switch language"],
  "設定 → 其他 → 語言":["设置 → 其他 → 语言","Settings → Other → Language"],
  "安裝與更換主題":["安装与更换主题","Install or change a theme"],
- "首次安裝請下載首裝包，先裝 DM40WD21.BIN，再分次傳送 WDANIM.DAT 和 WDLANG.DAT。日後換主題只需傳送 WDSKIN.DAT。":["首次安装请下载首装包，先安装 DM40WD21.BIN，再分别传送 WDANIM.DAT 和 WDLANG.DAT。以后更换主题只需传送 WDSKIN.DAT。","For a first install, download the setup ZIP. Install DM40WD21.BIN, then transfer WDANIM.DAT and WDLANG.DAT separately. To change themes later, transfer only WDSKIN.DAT."],
+ "首次安裝請下載首裝包，先裝 DM40WD23.BIN，再分次傳送 WDANIM.DAT 和 WDLANG.DAT。日後換主題只需傳送 WDSKIN.DAT。":["首次安装请下载首装包，先安装 DM40WD23.BIN，再分别传送 WDANIM.DAT 和 WDLANG.DAT。以后更换主题只需传送 WDSKIN.DAT。","For a first install, download the setup ZIP. Install DM40WD23.BIN, then transfer WDANIM.DAT and WDLANG.DAT separately. To change themes later, transfer only WDSKIN.DAT."],
  "在「設定 → 其他 → USB 磁碟」選「電腦可編輯」，保持開機並重接 USB。每次只複製一個 DAT 到磁碟根目錄。":["在「设置 → 其他 → USB 磁盘」选择「电脑可编辑」，保持开机并重接 USB。每次只复制一个 DAT 到磁盘根目录。","Select Settings → Other → USB disk → PC can edit. Keep the meter on and reconnect USB. Copy one DAT file per connection to the drive root."],
  "預覽與切換檔位":["预览与切换档位","Preview and switch modes"],
  "角色範本與去背":["角色模板与抠图","Character templates and backgrounds"],
@@ -52,7 +52,7 @@ const wmMeter={
   "WDLANG.DAT downloaded. After copying it to the meter, safely eject and restart."
  ]
 }
-let wdLanguages
+let wdLanguages,meterPixels
 const instrument=(()=>{
  const options=$$('[data-meter-lang]')
  function index(){
@@ -69,6 +69,10 @@ const instrument=(()=>{
    const data=new Uint8Array(await new Response(stream).arrayBuffer())
    if(data.length!==905216||crc(data)!==0xf24ecc1d)throw Error('WD language pack CRC failed')
    wdLanguages=data
+   const meter=Uint8Array.from(atob(meterScenes.compressed),s=>s.charCodeAt(0))
+   const overlay=new Blob([meter]).stream().pipeThrough(new DecompressionStream('deflate'))
+   meterPixels=new Uint8Array(await new Response(overlay).arrayBuffer())
+   if(meterPixels.length!==meterScenes.bytes)throw Error('DM40 preview data failed')
    $('meterPack').onclick=()=>{
     download(new Blob([wdLanguages],{type:'application/octet-stream'}),'WDLANG.DAT')
     notify('已下載 WDLANG.DAT。傳至儀器後，請安全退出並重開機。')

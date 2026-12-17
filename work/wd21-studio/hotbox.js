@@ -6,7 +6,7 @@ const hotBox=(()=>{
  let extended=document.documentElement.dataset.touch==='18'
  const limit=()=>extended?255:201
  const lower=a=>a&&(a[1]+a[3]>201||a[5]+a[7]>201)
- const holdKey=(x,y)=>x>=203&&x<247&&y>=201&&y<249
+ const holdKey=(x,y)=>x>=203&&x<247&&y>=159&&y<249
  const allowed=(x,y)=>x>=39&&x<256&&y>=8&&y<limit()&&!holdKey(x,y)&&
   !(y<34&&(x<86||x>=188)||y<42&&x<71)
  const goodRect=([x,y,w,h])=>x>=39&&y>=8&&w>=12&&h>=12&&x+w<=256&&y+h<=255
@@ -35,7 +35,7 @@ const hotBox=(()=>{
  }
  // Split at the two steps of the status strip, for the precise live area.
  function bands([x,y,w,h]){
-  const strip=[[86,8,188,34],[71,34,256,42],[39,42,256,201]]
+  const strip=[[86,8,188,34],[71,34,256,42],[39,42,256,159],[39,159,203,201],[247,159,256,201]]
   if(extended)strip.push([39,201,203,249],[247,201,256,249],[39,249,256,255])
   return strip
     .map(([x0,y0,x1,y1])=>[Math.max(x0,x),Math.max(y0,y),Math.min(x1,x+w),Math.min(y1,y+h)])
@@ -101,7 +101,7 @@ const hotBox=(()=>{
    $('labHitTab').classList.toggle('pending',pending)
    $('hitScope').value=extended?'18':'17'
    $('hitY').max=limit()-12;$('hitH').max=limit()-8
-   $('hitHint').textContent=extended?'觸摸區可延伸到立繪下方，灰色區和保持鍵除外。':'標準範圍到 Y 200。選「擴大至 Y 254」可使用下方區域。'
+   $('hitHint').textContent=extended?'觸摸區可延伸到立繪下方，灰色區、衣架和保持鍵除外。':'標準範圍到 Y 200。選「擴大至 Y 254」可使用下方區域。'
    const text=issue||((pending?'尚未套用 · ':'')+(area===box[2]*box[3]?ids[i]+' 框全部可觸摸。':ids[i]+' 框只有橙色部分能觸發表情。'))
    if(text!==status.textContent)status.textContent=text
    status.classList.toggle('error',!!issue);$('hitApply').disabled=!!issue||!pending
@@ -121,6 +121,11 @@ const hotBox=(()=>{
    }
    ctx.fillStyle='#79899c35'
    for(const mask of [[0,0,39,256],[39,0,217,8],[39,8,47,26],[188,8,68,26],[39,34,32,8],[39,limit(),217,256-limit()]])ctx.fillRect(...mask)
+   ctx.fillStyle='#39404fc0';ctx.beginPath();ctx.roundRect(203,159,44,42,5);ctx.fill()
+   ctx.fillStyle='#f2ecff'
+   for(let y=0;y<12;y++)for(let x=0;x<12;x++){
+    if(marks.controls[48+y]&(2048>>x))ctx.fillRect(213+x*2,169+y*2,2,2)
+   }
    if(extended){
     ctx.fillStyle='#39404fc0';ctx.beginPath();ctx.roundRect(203,201,44,48,5);ctx.fill()
     ctx.fillStyle='#f2ecff';ctx.fillRect(219,218,4,14);ctx.fillRect(227,218,4,14)

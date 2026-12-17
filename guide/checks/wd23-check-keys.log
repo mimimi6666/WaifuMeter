@@ -1,0 +1,6 @@
+DM40WD23.BIN 674fb94eb8bf813009d0c5e97c0bc3f67a05385bfb472e26162f51484f15fee7
+Offline linked key renderer. Checking 7 key bounds, alternate marks and captions.
+PASS A keys-en °C/F, continuity, V/A/W coupling, Ω ON, all captions; accent=ddff text=ffdf selected=1064
+PASS B keys-cn °C/F, continuity, V/A/W coupling, Ω ON, all captions; accent=86ff text=efff selected=08c4
+PASS C keys-tw °C/F, continuity, V/A/W coupling, Ω ON, all captions; accent=86ff text=efff selected=08c4
+PASS 69 linked ARM key renders, matching mask pixels, no writes outside button tiles.

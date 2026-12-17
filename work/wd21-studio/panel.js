@@ -5,6 +5,7 @@ const panel=(()=>{
  const waves=['Sine','Square','Triangle','Ramp'],waveLabels=['正弦波','方波','三角波','鋸齒波']
  const defaults=[6,6,7,7]
  let m=0,mode=0,held=false,ol=false,wave=0,sub=chips.map(()=>0),ranges=defaults.slice()
+ let trend=false,csv=false,swipe=null
  let bytes,native=true,prior=0,signature='',zones=[],ring
  const cache=new Map()
  function load(b){bytes=b;cache.clear()}
@@ -22,11 +23,12 @@ const panel=(()=>{
   return a
  }
  const key=()=>chips[mode][sub[mode]],name=()=>texts[mode][sub[mode]]
+ function scene(){return ol?'ol':key()+(mode<4?'-r'+ranges[mode]:'')}
  function frameKey(){
   if(native||m===6)return ''
   if(m===4)return 'gen-'+waves[wave]
   if(!onMeter(m)&&m!==5)return ''
-  const k=ol?'ol':key()+(mode<4?'-r'+ranges[mode]:'')
+  const k=scene()
   return k+(held?'-hold':'')
  }
  function mark(page,x,y,data){
@@ -51,7 +53,7 @@ const panel=(()=>{
   return a
  }
  function reset(){
-  mode=wave=prior=0;ol=held=false;sub=chips.map(()=>0);ranges=defaults.slice()
+  csv=trend=false;mode=wave=prior=0;ol=held=false;sub=chips.map(()=>0);ranges=defaults.slice()
  }
  // Recreate the original reference frames for palette comparison and direct links.
  function sample(n){
@@ -133,7 +135,8 @@ const panel=(()=>{
    btn(42,0,77,38,'萬用表',()=>navigate(0),'meter')
    btn(119,0,80,38,'示波器',()=>navigate(2),'scope')
    btn(199,0,96,38,'訊號產生器',()=>navigate(4),'generator')
-   btn(223,201,40,48,outfit?'換回日常立繪':'換上第二套立繪',()=>moves.dress(1-outfit),'hanger')
+   btn(7,195,255,60,trend?'切回三欄統計':'切換迷你趨勢圖',()=>{trend=!trend;refresh()},'stats')
+   btn(427,159,44,42,outfit?'換回日常立繪':'換上第二套立繪',()=>moves.dress(1-outfit),'hanger')
    btn(427,201,44,48,held?'解除保持':'保持讀值',flipHold,'hold')
    if(mode<=3)btn(138,47,125,52,'切換量程',()=>range(false),'range')
    if(mode===1||mode===2)btn(12,100,248,76,mode===1?'預覽過載警告':ol?'恢復電阻讀值':'預覽電阻 OL',eventView,'alert')
@@ -166,7 +169,7 @@ const panel=(()=>{
   if(mode===3)return '點量程切換範圍，按 AUTO 回到自動量程。'
   if(mode===4)return '再點這個檔位，可切換導通與二極體。'
   if(mode===5)return '再點這個檔位，可切換頻率與溫度。'
-  return '點螢幕上方換頁、下方換檔。再點 V 或 A 切換交直流。'
+  return '點左下角切換統計與趨勢圖，向下滑試看 CSV 記錄。'
  }
  function update(){
   const label=['','主頁','示波器','雙顯','訊號產生器 · '+waveLabels[wave],'','過載警告'][m]||name()+(ol?' · OL':'')+(held?' · 保持':'')
@@ -179,7 +182,9 @@ const panel=(()=>{
   $('keyMF').title=m===3?'示波器':'雙顯模式'
   $('keyAuto').title='回到自動量程'
   $('keyRun').title=held?'解除保持':'保持讀值'
-  const sign=[m,mode,held,ol,wave,outfit,...sub].join('-')
+  $('csvDemo').hidden=!onMeter(m)
+  $('csvDemo').setAttribute('aria-pressed',csv)
+  const sign=[m,mode,held,ol,wave,outfit,trend,...sub].join('-')
   if(signature===sign)return
   signature=sign
   keys()
@@ -187,6 +192,7 @@ const panel=(()=>{
   root.replaceChildren()
   for(const {x,y,w,h,id,label,action} of zones){
    const el=document.createElement('button')
+   if(id==="stats")el.setAttribute("aria-pressed",trend)
    if(id==="hanger")el.setAttribute("aria-pressed",!!outfit)
    if(id==="hold")el.setAttribute("aria-pressed",held)
    el.dataset.key=id;el.ariaLabel=label;el.type='button'
@@ -214,7 +220,29 @@ const panel=(()=>{
   $('keyMF').onclick=()=>navigate(m===3?2:3)
   $('keyAuto').onclick=()=>range(true)
   $('keyRun').onclick=flipHold
-  lcd.onclick=e=>{if(!moves.consume(e))lookup(e)?.action()}
+  const record=()=>{csv=!csv;refresh()}
+  $('csvDemo').onclick=record
+  // The left reading area accepts a downward swipe. Leave the entire
+  // portrait side to the character gesture tracker.
+  let suppressClick=false
+  lcd.addEventListener('pointerdown',e=>{
+   swipe=null;suppressClick=false
+   if(!e.isPrimary||e.button!==0||!onMeter(m))return
+   const r=lcd.getBoundingClientRect()
+   if((e.clientX-r.left)*480/r.width>=263)return
+   swipe={id:e.pointerId,x:e.clientX,y:e.clientY,scale:320/r.height}
+   lcd.setPointerCapture(e.pointerId)
+  })
+  lcd.addEventListener('pointerup',e=>{
+   if(!swipe||swipe.id!==e.pointerId)return
+   const dx=Math.abs(e.clientX-swipe.x),dy=e.clientY-swipe.y
+   if(onMeter(m)&&dy*swipe.scale>=48&&dy>dx*1.5){
+    suppressClick=true;record()
+   }
+   swipe=null
+  })
+  lcd.addEventListener('pointercancel',()=>swipe=null)
+  lcd.onclick=e=>{if(!suppressClick&&!moves.consume(e))lookup(e)?.action()}
   lcd.onpointermove=e=>{
    if(!ring||e.pointerType==='touch')return
    const z=lookup(e);lcd.style.cursor=z?'pointer':'default'
@@ -225,6 +253,7 @@ const panel=(()=>{
   lcd.onpointerleave=()=>{if(ring)ring.hidden=true}
  }
  return {get page(){return m},get resting(){return ol?15:held?1:0},get holding(){return held},get current(){return frameKey()},
+  get csv(){return csv},get trend(){return trend},get scene(){return scene()},
   get meterMode(){return mode},submode(i){return sub[i]},get generatorWave(){return wave},
   load,frame,mark,update,bind,tab,actor,navigate,sample}
 })()

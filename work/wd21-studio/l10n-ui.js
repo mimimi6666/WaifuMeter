@@ -1,7 +1,13 @@
 // Exact text and accessible labels in the editor UI. Entries are [zh-Hans, en].
 const wmUI={
+ "點左下方的統計區切換三欄數值與迷你趨勢圖。在左側讀值區向下滑或按 CSV 可試看記錄指示，網頁不會寫入檔案。":["点击左下方的统计区切换三栏数值与迷你趋势图。在左侧读数区向下滑或按 CSV 可预览记录标志，网页不会写入文件。","Tap the lower-left statistics to switch between three readings and a mini trend chart. Swipe down over the reading or press CSV to preview the recording indicator. The preview does not write files."],
+ "模擬 CSV 記錄，不會寫入檔案":["模拟 CSV 记录，不会写入文件","Preview CSV recording without writing files"],
+ "切換迷你趨勢圖":["切换迷你趋势图","Show mini trend chart"],
+ "切回三欄統計":["切回三栏统计","Show three-column statistics"],
+ "點左下角切換統計與趨勢圖，向下滑試看 CSV 記錄。":["点左下角切换统计与趋势图，向下滑预览 CSV 记录。","Tap the lower left for statistics or trend. Swipe down to preview CSV recording."],
+
  // index
- "WaifuMeter · DM40A 主題編輯器 · WD21":["WaifuMeter · DM40A 主题编辑器 · WD21","WaifuMeter · DM40A Theme Editor · WD21"],
+ "WaifuMeter · DM40 主題編輯器 · WD23":["WaifuMeter · DM40 主题编辑器 · WD23","WaifuMeter · DM40 Theme Editor · WD23"],
  "用 WaifuMeter 編輯 DM40A、DM40B、DM40C 的互動角色、表情、觸摸區與配色，在瀏覽器預覽並匯出 WDSKIN.DAT。":["用 WaifuMeter 编辑 DM40A、DM40B、DM40C 的互动角色、表情、触摸区与配色，在浏览器中预览并导出 WDSKIN.DAT。","Customize DM40A, DM40B and DM40C characters, expressions, touch zones and colors in WaifuMeter. Preview your theme in the browser and export WDSKIN.DAT."],
  "開啟素材包":["打开素材包","Open DAT"],
  "匯出 WDSKIN.DAT":["导出 WDSKIN.DAT","Export WDSKIN.DAT"],
@@ -80,7 +86,7 @@ const wmUI={
  "自動去背會辨認綠幕與洋紅幕，並清理髮絲間的空隙。若飾品也被去掉，改用「只去外圍」。若仍有殘色，可選「全部同色」並查看兩套服裝。":["自动抠图可识别绿幕和洋红幕，并清理发丝间的空隙。如果饰品也被移除，请改用「仅外部」。如有残色，可选「全部同色」并检查两套服装。","Auto detects green and magenta backgrounds and clears gaps in the hair. If accessories disappear, choose Edges only. For leftover color, try All matches and check both outfits."],
  "按「繼續編輯」可再調整立繪、表情與去背。原圖與設定只保留到離開網頁。重開 DAT 可從成品繼續調整，請另存原始圖片。":["点击「继续编辑」可调整立绘、表情和抠图。离开网页后原图和设置会清除。重新打开 DAT 可从成品继续编辑，请另存原始图片。","Choose Resume editing to adjust portraits, expressions and background removal. The original image and settings last only until you leave the page. Reopen the DAT to edit the finished artwork. Save your source image separately."],
  "在「觸摸區」拖曳 E、N 框，用方向鍵微調位置。拖曳右下角或按 Shift 加方向鍵縮放，完成後按「套用觸摸區」。三秒內各點兩區一次可召喚小夥伴。":["在「触摸区」拖动 E、N 框，用方向键微调位置。拖动右下角或按 Shift 加方向键缩放，完成后点击「应用触摸区」。三秒内分别点击两区一次即可召唤小伙伴。","Drag E and N in Touch zones. Nudge with the arrow keys. Resize by dragging the lower right corner or using Shift and the arrow keys. Choose Apply zones. Tap both zones within three seconds to summon your companion."],
- "點「最大」讀值右側的衣架切換服裝。右下角的暫停鍵可保持讀值，換裝後仍能觸摸角色。":["点击「最大」读数右侧的衣架切换服装。右下角的暂停键可保持读数，换装后仍能触摸角色。","Tap the hanger beside the maximum reading to switch outfits. The pause button at the lower right holds the reading. Touch gestures work in both outfits."],
+ "點右下角暫停鍵上方的衣架切換服裝。右下角的暫停鍵可保持讀值，換裝後仍能觸摸角色。":["点击右下角暂停键上方的衣架切换服装。右下角的暂停键可保持读数，换装后仍能触摸角色。","Tap the hanger above Pause to switch outfits. The pause button at the lower right holds the reading. Touch gestures work in both outfits."],
  "「隨身小夥伴」下方可下載雙格範本。左格睜眼，右格閉眼。精簡模板包附 AI 提示詞，畫好後用「匯入雙格圖」一次套用。":["在「随身小伙伴」下方可下载双帧模板，左帧睁眼，右帧闭眼。精简模板包附 AI 提示词。画好后用「导入双帧图」一次应用两帧。","Download the two-frame template under Companion. Eyes are open on the left and closed on the right. Template ZIP includes an AI prompt. Choose Import pair to load both frames together."],
  "點「手勢與表情」可試玩，點「編輯」可前往對應表情。可單獨微調或替換選取的一格。":["点击「手势与表情」试用，点击「编辑」跳转到对应表情。可单独微调或替换选中的一帧。","Try Gestures & expressions and choose Edit to open the matching expression. You can adjust or replace the selected frame."],
  "表情圖集是 4 欄 × 7 列，每格 72 × 56。前 16 格為 A 到 P，後 12 格為 B、E、F、M、N、O 各自的半閉眼與閉眼。透明處會保留底圖。":["表情图集为 4 列 × 7 行，每帧 72 × 56。前 16 帧为 A 到 P，后 12 帧为 B、E、F、M、N、O 各自的半闭眼和闭眼。透明区域会保留底图。","The sheet has four columns and seven rows of 72 × 56 frames. The first 16 are A to P. The last 12 show half-closed and closed eyes for B, E, F, M, N and O. Transparent areas reveal the base image."],

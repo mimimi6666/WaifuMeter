@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'">
-<title>WaifuMeter · DM40A 主題編輯器 · WD21</title>
-<meta name="application-name" content="WaifuMeter">
+<title>WaifuMeter · DM40 主題編輯器 · WD23</title>
+<meta name="application-name" content="WaifuMeter DM40">
 <meta name="description" content="用 WaifuMeter 編輯 DM40A、DM40B、DM40C 的互動角色、表情、觸摸區與配色，在瀏覽器預覽並匯出 WDSKIN.DAT。">
 <meta name="theme-color" content="#181a33">
 <!--ICON-->
@@ -21,7 +21,7 @@
    <path d="m18 26 7 2-3 2zM21 34l6-3 5 4-7-1zM31 39q5-11 12-10-3-3-9-1l7-4q-8 0-14 6 4 2 4 9Z" fill="#211d3e"/>
    <path d="m46 3 1.7 6.3L53 11l-5.3 1.7L46 19l-1.7-6.3L39 11l5.3-1.7zM13 10l1.2 3.8L18 15l-3.8 1.2L13 20l-1.2-3.8L8 15l3.8-1.2z" fill="#b3eeff"/>
    <path d="M11 32C3 46 19 58 38 51q13-5 15-14" stroke="#f4efff" stroke-linecap="round" stroke-width="1.5"/>
-  </svg><div><h1>Waifu<span>Meter</span></h1><small>DM40　/　WD21</small></div></div>
+  </svg><div><h1>Waifu<span>Meter</span></h1><small>DM40　/　WD23</small></div></div>
  <div class="preferences">
   <label class="choice"><span>機型</span>
    <select id="modelSelect" aria-label="預覽機型" aria-describedby="modelInfo">
@@ -88,6 +88,7 @@
    </div>
    <div class="stageFoot">
     <div class="inline" id="response" role="status"><b id="costume"></b><span id="reaction"></span></div>
+    <button type="button" class="ghost" id="csvDemo" title="模擬 CSV 記錄，不會寫入檔案" aria-pressed="false">CSV</button>
     <label class="inline" id="guidebox"><input type="checkbox" id="guides">對位框</label>
     <button class="ghost" id="play" aria-label="播放或暫停動作">暫停動作</button>
    </div>
@@ -137,7 +138,7 @@
  </div>
  <!--LAB-->
  <section id="petLab"></section>
- <footer><div><b>WD21</b>　圖片在本機處理</div>
+ <footer><div><b>WD23</b>　圖片在本機處理</div>
   <div id="artCredit"><span>白龍娘與 Claude 原設計</span> <a href="https://www.pixiv.net/artworks/148186519" target="_blank" rel="noopener noreferrer" translate="no">ZipZipPipe</a> <span>· 需署名，僅限非商用</span></div>
   <div class="inline"><button class="ghost" id="replay">操作教學</button><button class="ghost" id="help" aria-haspopup="dialog" aria-controls="how">使用說明</button></div></footer>
 </main>
@@ -165,7 +166,7 @@
  <form method="dialog">
   <div class="heading"><h2 id="helpTitle">WaifuMeter 使用說明</h2><button class="ghost" aria-label="關閉">✕</button></div>
   <details name="helpTopic"><summary>安裝與更換主題</summary>
-   <ul><li>首次安裝請下載首裝包，先裝 DM40WD21.BIN，再分次傳送 WDANIM.DAT 和 WDLANG.DAT。日後換主題只需傳送 WDSKIN.DAT。 <a class="installGuide" href="https://github.com/mimimi6666/WaifuMeter#readme-ov-file" target="_blank" rel="noopener noreferrer">首裝圖解 ↗</a></li>
+   <ul><li>首次安裝請下載首裝包，先裝 DM40WD23.BIN，再分次傳送 WDANIM.DAT 和 WDLANG.DAT。日後換主題只需傳送 WDSKIN.DAT。 <a class="installGuide" href="https://github.com/mimimi6666/WaifuMeter#readme-ov-file" target="_blank" rel="noopener noreferrer">首裝圖解 ↗</a></li>
     <li>在「設定 → 其他 → USB 磁碟」選「電腦可編輯」，保持開機並重接 USB。每次只複製一個 DAT 到磁碟根目錄。</li>
     <li>看到儲存成功提示後，安全退出磁碟，拔線再重開機。</li>
     <li>選「儀器語言」可預覽效果。匯入主題時會套用一次，選「不變」可保留機身語言。</li></ul>
@@ -173,6 +174,7 @@
   <details name="helpTopic"><summary>預覽與切換檔位</summary>
    <ul><li>點螢幕上方頁籤換頁，底部七鍵切換檔位。連點 V、A 或 W 切換模式。點量程換範圍，點「保持」或 RUN 暫停讀值。機身 MENU 開啟主頁，示波器右側 DMM 切換雙顯。</li>
     <li>上方的網頁語言只影響編輯器與範本提示詞。機型選單控制外框和主頁的型號。預覽使用模擬讀值，個別警告畫面沿用原圖。</li>
+    <li>點左下方的統計區切換三欄數值與迷你趨勢圖。在左側讀值區向下滑或按 CSV 可試看記錄指示，網頁不會寫入檔案。</li>
     <li>主頁可載入整張靜態圖，示波浮水印可獨立換圖與淡化。匯入後可按「調整圖片」修改裁切。讀值、狀態及波形皆為示意，配色與壓縮效果以實機為準。</li></ul>
   </details>
   <details name="helpTopic"><summary>角色範本與去背</summary>
@@ -187,7 +189,7 @@
   </details>
   <details name="helpTopic"><summary>觸摸區、換裝與小夥伴</summary>
    <ul><li>在「觸摸區」拖曳 E、N 框，用方向鍵微調位置。拖曳右下角或按 Shift 加方向鍵縮放，完成後按「套用觸摸區」。三秒內各點兩區一次可召喚小夥伴。</li>
-    <li>點「最大」讀值右側的衣架切換服裝。右下角的暫停鍵可保持讀值，換裝後仍能觸摸角色。</li>
+    <li>點右下角暫停鍵上方的衣架切換服裝。右下角的暫停鍵可保持讀值，換裝後仍能觸摸角色。</li>
     <li>「隨身小夥伴」下方可下載雙格範本。左格睜眼，右格閉眼。精簡模板包附 AI 提示詞，畫好後用「匯入雙格圖」一次套用。</li></ul>
   </details>
  </form>

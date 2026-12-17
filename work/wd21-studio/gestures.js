@@ -118,16 +118,16 @@ const moves=(()=>{
  }
  function draw(frame,now){
   const t=model.theme
-  function square(left,id,on){
+  function square(dy,id,on){
    const bg=t[on?5:4],fg=t[on?0:3]
    for(let y=207;y<243;y++){
-    const d=inset(y),row=y>=213&&y<237?marks.controls[id*12+((y-213)>>1)]:0,p=y*480+left
+    const d=inset(y),row=y>=213&&y<237?marks.controls[id*12+((y-213)>>1)]:0,p=(y-dy)*480+431
     frame.fill(bg,p+d,p+36-d)
     for(let x=0;x<24;x++)if(row&(2048>>(x>>1)))frame[p+6+x]=fg
    }
   }
-  square(227,4,outfit)
-  square(431,Number(panel.holding),panel.holding)
+  square(42,4,outfit)
+  square(0,Number(panel.holding),panel.holding)
   if((!kind&&!fx)||fx===5)return
   // Accent colours go straight to lcd::data_panel, bypassing theme mapping.
   const k=Math.floor(now/550)%4,u=k*3,rose=0xfe5d,gold=0xff36,white=0xffdf,lilac=0xddff

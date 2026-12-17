@@ -1,0 +1,26 @@
+opendm40.bin: body 634836 bytes, 0x08004000..0x0809efd4 (limit 0x080a0000, 4140 bytes free)
+  region A2 free   = 0 bytes (0x080046a8..0x08008000 used, zero-wait below the marker; link fails below 0)
+  region B free    = 8276 bytes (zero-wait flash below 0x08080000; link fails below 8 KiB)
+  region C free    = 4140 bytes (.cold below 0x080A0000; link fails below 4 KiB)
+  SRAM free        = 8236 bytes (above .sram_bss; >= 8 KiB)
+  backup SRAM free = 32 bytes (.bkp_bss 0x40024128..0x40024fc8; record ends 0x40024124, limit 0x40024fe8)
+  USBHS RAM free   = 0 bytes (.usbhs_bss 0x40060000..0x40061000, limit 0x40061000)
+  word0 initial SP = 0x2002f7f8 (loader only; reset sets 0x10010000)
+  word1 reset      = 0x08004121
+  region A end     = 0x080046a8 (shim + vectors, limit 0x08008000)
+  .text start      = 0x08008010
+  marker 0x08008000..0x0800800F = ffffffffffffffffffffffffffffffff
+  0x08008000..0x08008010 (16 bytes after region A2) all 0xFF: T
+stack: 45108 bytes (_stack_top - __bss_end); static worst path from opendm40::native::start: 24500 bytes (main 24144 + ISR ad2_stream_irq 248 + exception frame 108); headroom 20608
+       8      8  opendm40::native::start
+       8     16  opendm40::native::normal
+      40     56  opendm40::main
+   13952  14008  opendm40::run [indirect calls]
+    6192  20200  <opendm40::bt::Bt as opendm40::bt::ScpiPort>::respond_with [indirect calls]
+      36  20236  opendm40::run::{closure#14}
+     176  20412  opendm40::dlog::data
+    2032  22444  opendm40::dlog::csv_gen
+    1472  23916  <opendm40::dlog::Gen<opendm40::dlog::FatFile<opendm40::dlog::FnRaw>>>::open
+      48  23964  <opendm40::dlog::RowDec>::next::<opendm40::dlog::FatFile<opendm40::dlog::FnRaw>>
+      32  23996  <opendm40::dlog::RowDec>::rice::<opendm40::dlog::FatFile<opendm40::dlog::FnRaw>>
+      48  24044  <opendm40::dlog::RowDec>::get::<opendm40::dlog::FatFile<opendm40::dlog::FnRaw>>

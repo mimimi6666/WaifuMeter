@@ -1,25 +1,26 @@
-# 驗證範圍與重現方式
+# WD23 驗證紀錄 · ALIENTEK DM40 系列
 
-## 已發布檔案的核對
+**DM40A、DM40B、DM40C 都有實機刷入成功的回報。** 下表為離線回歸測試，採用合成讀值與模擬磁碟。實機安裝成功不代表量測精度、電氣保護或長時間記錄已通過認證。
 
-從專案根目錄執行 `python tools/package.py --check`。這會核對三個檔案的大小、SHA-256、封裝清單與 ZIP 每個項目的內容。若修改原始碼，先完成新版本的實作、建置與驗證，再調整版本和雜湊。
+## 核對下載檔
 
-## 離線測試
+在專案根目錄執行 `python -B tools/package.py --check`，檢查韌體和兩份 DAT 的大小、SHA-256、首裝 ZIP 內每個檔案及[下載清單](../downloads/SHA256SUMS.txt)。公開版的韌體為 `DM40WD23.BIN`，共 634,880 位元組。
 
-WD21 首次公開發行。紀錄中的較早版本僅供開發測試，使用者可直接安裝首裝包。
+## 一般 CSV 記錄
 
-| 項目 | 紀錄 |
+三款機型各從萬用表下滑啟動記錄，確認角色和 REC 紅點仍可見。測試切到趨勢圖，模擬寫入期間再點一下，同時把讀值由 2.5000 V 改成 3.5000 V。寫入完成後核對顯示是否回到三欄統計及最新讀值，再下滑停止。每組檢查 3 次寫入、4 筆讀值、兩份 FAT 和檔案校驗碼。[查看 ARM 執行紀錄](checks/wd23-check-csv.log)
+
+韌體會在記錄占用共用緩衝區時暫緩重畫畫面，連續點兩次會互相抵消。高速記錄、功率、詳細頁及需要專用畫面的警告仍有各自的顯示邏輯。
+
+| 項目 | 可重現的檢查 |
 | --- | --- |
-| WD21 記憶體與堆疊 | [連結檢查](checks/wd21checks.log) · [ELF](checks/wd21-elf.log) |
-| 12 組首次啟動，包含 A、B、C 各 4 種磁碟配置 | [first-install.log](checks/first-install.log) |
-| 18 組開機及 10 組語言匯入 | [arm-results.log](checks/arm-results.log) · [lg-results.log](checks/lg-results.log) |
-| 69 組 ARM 按鍵畫面 | [keys.log](checks/keys.log) |
-| 150 組素材傳送及 WD20／21 雙向更新 | [素材](checks/wd21-upload.log) · [韌體](checks/wd21-compat.log) |
-| 編輯器三語、主題及按鍵顏色 | [編輯器測試](checks/wd21-meter-test.log) |
-| GitHub Pages 專案子路徑與行動裝置 | [本機 HTTP 測試](checks/pages.log) |
+| 韌體與記憶體 | [連結、堆疊](checks/wd23checks.log) · [ELF](checks/wd23-elf.log) |
+| 開機 | [18 組 ARM 啟動](checks/wd23-check-boot.log) · [12 組首裝](checks/wd23-check-first.log) |
+| 介面 | [統計區點按與邊界](checks/wd23-check-tap.log) · [69 組按鍵](checks/wd23-check-keys.log) · [白龍](checks/wd23-check-gui.log)及[自訂主題](checks/wd23-check-skin.log)各 96 張畫面 |
+| 匯入與更新 | [10 組語言請求](checks/wd23-check-lang.log) · [150 組虛擬 USB 素材傳送](checks/wd23-check-usb.log) · [WD21 與 WD23 雙向更新各 13 組](checks/wd23-compat.log) |
+| 編輯器 | [桌機與手機](checks/wd23-pages.log) · [兩位角色、七鍵及三語](checks/wd23-meter.log) |
+| 顯示傳輸量 | [測試紀錄](checks/wd23-check-perf.log) · [15 組讀值重播的對照表](checks/wd23-steady.csv) |
 
-下圖是預置兩個固定 DAT、沒有任何舊設定及自訂主題的首次開機模擬。它未連接實體量測電路。
+顯示測試對相同的 15 段讀值，比較 WD21、WD23 三欄統計和 WD23 趨勢圖的 LCD 傳輸量。每段模擬 10 秒，核對量程條像素與外部素材讀取次數。這些數據不含實際 CSV 快閃記憶體寫入時間，不能直接推算真機幀率或取樣速度。
 
-![WD21 首次啟動模擬](images/first-boot.png)
-
-可依[開發指南](DEVELOPMENT.md)重新執行。模擬結果無法確認原廠 USB 一次複製多檔之後是否完整保留、實體電路的精度、量測保護或實際安裝過程。
+[重現測試](DEVELOPMENT.md) · [安裝指南](FIRST-INSTALL.md) · [WD21 歷史驗證紀錄](https://github.com/mimimi6666/WaifuMeter/blob/0f7a00dfa9f003d7ed9fff7c5ef10a643fd1d3c7/guide/VERIFICATION.md)

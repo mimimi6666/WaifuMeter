@@ -84,8 +84,28 @@ const meterMasks=(()=>{
   fill(118,9,174,22,paper)
   word(36,126,11)
   word(37,215,11)
-  word(20,24,198)
-  word(21,150,198)
+  // One indexed sample per actual range. LCD keys, gestures, exported
+  // WDSKIN data and the cached source scenes stay independent.
+  const inks=meterScenes.recipes.map(recipe=>brush(model.theme,recipe))
+  function patch(name,x,y,w,h){
+   let offset=meterScenes.index[name]
+   if(offset===undefined)throw Error('Missing LCD scene '+name)
+   for(let j=0;j<h;j++){
+    let at=(y+j)*480+x
+    for(let i=0;i<w;i++)frame[at++]=inks[meterPixels[offset++]]
+   }
+  }
+  const scene=panel.scene
+  patch(scene,0,34,263,221)
+  if(panel.trend)patch(scene+'_graph',7,205,255,50)
+  if(lang!==0){
+   const label='label_'+lang+'_'
+   if(panel.trend){
+    patch(label+3,29,209,32,16)
+    patch(label+4,29,234,32,16)
+   }else for(let i=0;i<3;i++)patch(label+i,42+84*i,205,32,16)
+  }
+  if(panel.csv)patch('record',108,190,30,15)
   if(mode<2){
    // AC+DC and AUTO show component readings and a live ASCII tag here.
    if(sub<2)word(14+2*mode+sub,33,57)

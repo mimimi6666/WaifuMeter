@@ -50,3 +50,18 @@ node_modules/
 **/_INFOMIR.BIN
 .DS_Store
 Thumbs.db
+# WD23 host/target build products and synthetic test fixtures
+/work/wd23-*-host/
+/work/wd23-ui-tmp/
+/work/wd23-ui-main.rs
+/work/wd23-*.log
+/work/wd23*.log
+/work/wd23-nm9.txt
+/work/wd23-model-test/
+/work/wd23-first-install/
+/work/wd23-screens*/
+/work/wd23-editor-shots/*.png
+/outputs/WD23/
+/work/wd23-csv-arm*/
+/work/wd23-toggle/
+/work/wd23-perf-tmp/

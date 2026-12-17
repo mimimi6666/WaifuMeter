@@ -1,0 +1,4058 @@
+//! Screens. Geometry and colours of the multimeter page measured on read-backs
+//! of the stock screen (firmware/ref/); the main reading is red instead of the
+//! stock orange. No framebuffer: every element is drawn as complete cells /
+//! columns so redraws do not flicker.
+
+use crate::dmm::{submem, Button, Reading};
+use crate::gen;
+use crate::lcd::{self, Color};
+use crate::meter;
+
+/// Power-meter screens (DMM page slots, entry dialog, settings page).
+#[path = "ui_power.rs"]
+pub mod pw;
+/// The Inrush Current page (View::Inrush, app_inrush.rs).
+#[path = "ui_inrush.rs"]
+pub mod inr;
+/// The touch test page (View::TouchTest, app_touchtest.rs).
+#[path = "ui_touchtest.rs"]
+pub mod touchtest;
+/// The specified accuracy of a reading (../docs/dmm-accuracy.md).
+#[path = "accuracy.rs"]
+pub mod acc;
+
+/// RGB565 of the stock colours (panel reads back RGB666).
+pub const BG: Color = tone::NIGHT;
+pub const BAR: Color = tone::HEADER;
+pub const FG: Color = tone::PAPER;
+pub const DIM: Color = tone::MUTED;
+pub const BTN: Color = tone::CARD;
+pub const SEL: Color = tone::ACTION;
+/// DMM readings (main value, extra digit, unit, mode glyph, aux values,
+/// meter strip): the stock value colour GUI_C_VALUE 0xFC40 (RGB 248,136,0;
+/// stock/re/analysis/gui_v2_6.h:157/169/243, every DMM value label of the
+/// stock layout table gui_v2_6.h:330-339 uses it). Owner request: back to
+/// the stock colour (an earlier opendm40 build drew the reading red).
+pub const VALUE: Color = 0xFC40;
+/// Stock value colour in the V functions from 30 V (gui_v2_6.h:157/175,
+/// GUI_C_VALUE_HV); the lightning glyph comes on at 100 V.
+pub const VALUE_HV: Color = 0xC9A0;
+/// A provisional reading (`Reading::prov`: the new function's dashes, a
+/// value a DMM gate still holds): the digits and aux values in the stock
+/// grid / frame grey instead of VALUE, so they read as "not final".
+pub const VALUE_PROV: Color = DIM;
+/// The main readout's digits below the reading's uncertainty (the accuracy
+/// label, ../docs/dmm-accuracy.md section 5), and the extra digit then.
+pub const VALUE_LOW: Color = tone::SOFT;
+
+/// The continuity / diode beeper indicator (`DmmView::short`): the band's
+/// fill, the stock "OK" badge green (`lim_badge`), and the digits' colour,
+/// the stock RUN green (`gen_status`).
+pub const SHORT_BG: Color = 0x04A9;
+pub const SHORT_FG: Color = 0x07E0;
+/// The indicator's band over the aux row (y 38..63, as the temperature
+/// chip): 4 px under the status bar and above the digits' cells (68).
+pub const SHORT_RECT: sf::Rect = rect(8, 38, 464, 26);
+/// The band in diode: over the aux1 slot only, the Ω value (aux2, from x 260)
+/// stays readable: a low resistance is what the mode is used for.
+pub const SHORT_RECT_DIODE: sf::Rect = rect(8, 38, 240, 26);
+/// Indicator style, bit 0: the band with SHORT / BEEP; bit 1: the main
+/// digits green. The firmware draws SHORT_STYLE; ui-render also draws the
+/// others (`set_short_style`, the PR's comparison).
+pub const SHORT_STYLE: u8 = 3;
+#[cfg(test)]
+static SHORT_STYLE_T: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(SHORT_STYLE);
+#[cfg(test)]
+pub fn set_short_style(s: u8) {
+    SHORT_STYLE_T.store(s, core::sync::atomic::Ordering::Relaxed);
+}
+#[cfg(test)]
+fn short_style() -> u8 {
+    SHORT_STYLE_T.load(core::sync::atomic::Ordering::Relaxed)
+}
+#[cfg(not(test))]
+#[inline(always)]
+fn short_style() -> u8 {
+    SHORT_STYLE
+}
+
+pub const BAR_H: u16 = 34;
+/// Left edge of the DMM status-bar items (the stock's range label box).
+const BAR_X: i16 = 4;
+/// Left edge of the main readout's cells in the extra-digit layout
+/// (`CELLS_X`, 12..402): 390 px do not fit in the stock 40..400, so the
+/// whole number starts further left, over the stock HV lightning's box
+/// (`hv_warning` draws it small in the aux row then). As far right as the
+/// unit and the limit badge allow (their boxes from 403 / 406; the digits'
+/// ink ends ~4 px before the cells' end): the stock-sized 5 digits end at
+/// 400, the 6 should not sit much further left.
+const XT_X: i16 = 12;
+/// Right end of the extra-digit layout's cells (and its box: it also
+/// clears the stock cells' end, 400).
+const XT_END: i16 = XT_X + 390;
+/// The aux-row box of the small HV lightning (extra-digit layout): the
+/// stock lightning at half size, its baseline just below the box.
+const HV_SMALL: sf::Rect = rect(8, 37, 20, 29);
+const VALUE_BASE: u16 = 146;
+pub const BTN_Y: u16 = 280;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum View {
+    Dmm,
+    Scope,
+    Gen,
+    /// Multimeter reading on top, scope below.
+    DmmScope,
+    Menu,
+    Settings,
+    /// MF range page of the multimeter.
+    Range,
+    /// Generator value entry (frequency / Vpp / duty).
+    Keypad,
+    /// Device / About page (stock gui_v2_6.h section 6 "6.产品信息").
+    Device,
+    /// DMM AutoHold and Hi/Lo limits of the current function (MF).
+    Limits,
+    /// Record page (decision 2026-10-22 #1): the CSV recording's interval,
+    /// duration, free-time estimate, Start / Stop; Hold & Limits -> Record.
+    Record,
+    /// Screenshot + log gallery (FR-16, gallery.rs).
+    Gallery,
+    /// On-device help (UF-29), Settings > Other -> Help: HELP pages.
+    Help,
+    /// Inrush current capture (Current Settings -> Inrush; app_inrush.rs).
+    Inrush,
+    /// Touch test (Settings > Other -> Touch test; app_touchtest.rs).
+    TouchTest,
+    /// The protocol decoder's frame log (scope MF > Decode, Mode Log;
+    /// app_log.rs).
+    Decode,
+}
+
+impl View {
+    /// Views reachable by swiping, in order.
+    pub const CYCLE: [View; 4] = [View::Dmm, View::DmmScope, View::Scope, View::Gen];
+}
+
+/// Which DMM function button a touch at (x, y) hits (the function row:
+/// BTN_N buttons at `btn_x`, see DmmView::draw_static).
+pub fn button_hit(x: u16, y: u16) -> Option<usize> {
+    if y >= BTN_Y { Some(btn_col(x)) } else { None }
+}
+
+fn button_index(b: Button) -> usize {
+    Button::ALL.iter().position(|&x| x == b).unwrap_or(0)
+}
+
+// ------------------------------------------------------------------ DMM
+// Stock layout (gui_v2_6.h section 4), drawn with the stock fonts from flash.
+
+use crate::stockfont::{self as sf, rect};
+
+const STATUS_FG: Color = tone::PAPER;
+/// Main-readout cell widths per format (%7.4f .. %7.1f, "   0L  ",
+/// %7.0f: capacitance 6000 / 60000 uF, at most 5 digits, so cell 1 is
+/// always blank).
+const CELLS: [[u8; 7]; 6] = [
+    [40, 60, 20, 60, 60, 60, 60],
+    [40, 60, 60, 20, 60, 60, 60],
+    [40, 60, 60, 60, 20, 60, 60],
+    [40, 60, 60, 60, 60, 20, 60],
+    [40, 52, 52, 52, 60, 60, 40],
+    [40, 20, 60, 60, 60, 60, 60],
+];
+/// Main-readout cells of the extra-digit layout (formats 0..3 only, never
+/// OL): the 7 cells of the reading and the extra digit's cell, all full
+/// size. Sign 30, point 18 (F78 '-' / '.' are 29 / 17 px), digits 57 (F78
+/// digits are <= 56 px wide): centred, every glyph keeps >= 1 px to its
+/// neighbours = 390 px: XT_X..XT_END (402), the ink >= 5 px before the
+/// limit badge (403).
+/// The layout holds whenever the extra digit can appear (`DmmView::ext_slot`),
+/// with or without it, so the digit only fills or empties the last cell.
+const CELLS_X: [[u8; 8]; 4] = [
+    [30, 57, 18, 57, 57, 57, 57, 57],
+    [30, 57, 57, 18, 57, 57, 57, 57],
+    [30, 57, 57, 57, 18, 57, 57, 57],
+    [30, 57, 57, 57, 57, 18, 57, 57],
+];
+/// AC+DC aux rows: aux1 = AC part, aux2 = DC part (AUX_TAG 0x05 AC / 0x04 DC).
+const AUX_TAGS: [&str; 2] = ["\u{5}", "\u{4}"];
+/// Full view: left edge of each aux row's tag slot and of its value box
+/// (value right-aligned in AUX_VX..AUX_VX + 138; aux1's unit box ends at 231).
+const AUX_TAG_X: [i16; 2] = [8, 232];
+const AUX_VX: [i16; 2] = [38, 260];
+
+/// UF-26: caption of the 4-20 mA loop percentage (DC mA, aux2 "%").
+const LOOP_CAP: &str = "4-20mA";
+
+/// Caption of the burden voltage readout (A functions, Settings > Multimeter
+/// "Burden voltage"; doc 3.15): DC A aux1, AC A aux2.
+const BURDEN_CAP: &str = "Burden";
+/// An aux row's F14 caption and LETTERS value in the boxes cx..te, te..end
+/// (they tile cx..end): the value right-aligned, the caption right-aligned
+/// 6 px before the value's ink, so it hugs a short value as a long one
+/// (te no further left than the caption's own width allows).
+fn caption_value(cx: i16, end: i16, cap: &str, txt: &str, vcol: Color) {
+    let te = (end - sf::text_width(sf::LETTERS, txt, 0) - 6).max(cx + sf::text_width(sf::F14, cap, 1) + 1);
+    sf::label(sf::LETTERS, rect(te, 36, end - te, 30), txt, vcol, BG, 4, 0);
+    sf::label(sf::F14, rect(cx, 36, te - cx, 30), cap, tone::LILAC, BG, 4, 1);
+}
+
+/// Power meter, "At load" on (doc 3.16): the mark after the compensated V's
+/// unit (aux1) and at the main readout's top left (P / its energy; ui::pw
+/// `coupling`).
+pub const LOAD_CAP: &str = "@load";
+
+/// Lowest loop percentage shown: 3.6 mA, the NAMUR NE 43 failure limit
+/// (below it a loop is broken or absent, not a signal: 0 mA read -25 %).
+const LOOP_MIN_PCT: f32 = -2.5;
+
+/// The aux readouts as shown. UF-26: the DC mA loop percentage (aux2 "%",
+/// dmm.rs: (|mA| - 4) x 6.25, OL above 125 %) is hidden outside
+/// LOOP_MIN_PCT..125 % (a current that is not a 4-20 mA loop signal); the
+/// bool says it is that percentage (drawn with the LOOP_CAP caption). The
+/// last item: the aux slot holding the burden voltage (`Reading::burden`,
+/// drawn with BURDEN_CAP).
+fn aux_shown(r: &Reading) -> ([Option<crate::dmm::Val>; 2], bool, Option<usize>) {
+    let lp = r.mode == 8 && !r.parts() && r.aux2.is_some_and(|v| v.unit == "%");
+    // Capacitance: aux2 is the discharge line (`cap_discharge_label`).
+    let a2 = r.aux2.filter(|v| r.mode != 13 && (!lp || (!v.ol && (LOOP_MIN_PCT..=125.0).contains(&v.v))));
+    ([r.aux1, a2], lp && a2.is_some(), r.burden().map(|b| b.0))
+}
+
+/// Mode glyph above the unit: 0x04 DC, 0x05 AC, 0x07 continuity, 0x08 diode.
+fn mode_glyph(mode: u8, acdc: bool) -> &'static str {
+    match mode {
+        0..=9 if acdc => "\u{6}",
+        0 | 2 | 4..=6 => "\u{5}",
+        1 | 3 | 7..=9 => "\u{4}",
+        11 => "\u{7}",
+        12 => "\u{8}",
+        _ => "",
+    }
+}
+
+/// "%7.<dec>f" (right aligned in 7 characters), or the stock "   0L  ".
+/// With `ext` (Val::ext, not OL): the value is formatted with dec + 1
+/// decimals and split: the 7-character main part plus the last digit, which
+/// is drawn small after it (so the main digits are never rounded up past it).
+pub(crate) fn fmt7<'a>(buf: &'a mut [u8; 16], v: &crate::dmm::Val, ext: bool) -> (&'a str, usize, Option<u8>) {
+    if v.ol || v.v.is_nan() {
+        // NaN: no value yet ("--" where "0L" goes: the power meter's
+        // pending reading).
+        buf[..7].copy_from_slice(if v.ol { b"   0L  " } else { b"   --  " });
+        return (core::str::from_utf8(&buf[..7]).unwrap_or(""), 4, None);
+    }
+    let mut ext = ext && v.ext && v.dec >= 1;
+    let mut t = [0u8; 16];
+    let mut full = crate::dmm::format(&mut t, v.v, v.dec + ext as u8);
+    // The extra digit's layout has a 30 px sign cell (CELLS_X): a value
+    // that needs it for a digit ("1562.00" F, the 1 is 33 px) or more
+    // than 7 cells goes without the extra digit.
+    if ext && (full.len() > 8 || (full.len() == 8 && !full.starts_with('-'))) {
+        ext = false;
+        full = crate::dmm::format(&mut t, v.v, v.dec);
+    }
+    let (s, x) = if ext {
+        let l = full.len();
+        (&full[..l - 1], Some(full.as_bytes()[l - 1]))
+    } else {
+        (full, None)
+    };
+    let n = s.len().min(7);
+    let pad = 7 - n;
+    buf[..pad].fill(b' ');
+    buf[pad..7].copy_from_slice(&s.as_bytes()[s.len() - n..]);
+    let f = match v.dec {
+        4.. => 0,
+        3 => 1,
+        2 => 2,
+        1 => 3,
+        _ => 5,
+    };
+    (core::str::from_utf8(&buf[..7]).unwrap_or(""), f, x)
+}
+
+pub struct DmmView {
+    /// Main readout as last drawn (text, cell format) for redrawing only the
+    /// digits that changed: the 7 cells and the extra digit's (' ' = none);
+    /// [8]: the first grey cell as last drawn (`acc::grey_from`; 7 = the
+    /// extra digit only, 8 = none).
+    last_txt: [u8; 9],
+    last_fmt: usize,
+    /// The extra-digit layout (`CELLS_X`) as last drawn.
+    last_slot: bool,
+    /// The extra digit can appear in the current function / range / rate
+    /// (`Dmm::ext_possible`; set by the app before `reading`): the main
+    /// readout keeps the extra-digit layout with or without the digit.
+    pub ext_slot: bool,
+    last_unit: &'static str,
+    last_mode: u8,
+    last_top: Option<(u8, u8, bool, crate::sentinel::Alert, bool)>,
+    last_aux: [bool; 2],
+    /// Alternation phase (the app's 1 s `strip_alt`): with HOLD / A-HOLD
+    /// and an A-JACK / LIVE? alert the status slot shows the alert while it
+    /// is true, the hold state while false (`slot_alert`). Set by the app
+    /// before `reading`.
+    pub alt: bool,
+    /// Temperature sensor name shown instead of the range (set by the app,
+    /// `None` outside the temperature function).
+    pub label: Option<&'static str>,
+    last_label: Option<&'static str>,
+    /// Limit badge as last drawn (meter::V_*), 255 = not drawn.
+    last_lim: u8,
+    /// Temperature sensor chip as last drawn (aux2 slot), None = not drawn.
+    last_chip: Option<&'static str>,
+    /// Per aux row: the value part (text, AC+DC / loop flags) and the unit
+    /// part (unit, AC+DC) as last drawn; None = repaint. A reading that
+    /// leaves a part unchanged does not repaint it.
+    aux_val: [Option<([u8; 16], u8)>; 2],
+    aux_unit: [Option<(&'static str, u8)>; 2],
+    /// UF-30: the fast bargraph in the history row's place (Settings > Display
+    /// "DMM row": Bargraph, the default / History). Set by the app before
+    /// `draw_static`.
+    pub bar_on: bool,
+    bar: crate::bargraph::Bar,
+    /// Bargraph scale as last labelled: (full scale bits, unit, bipolar),
+    /// None = labels to draw; and the overload marker as last drawn.
+    bar_scale: Option<(u32, &'static str, bool)>,
+    bar_ol: Option<bool>,
+    /// ui-review #13: draw the value in the stock >= 30 V red (set by the
+    /// app before `reading`); as last drawn.
+    pub hv_red: bool,
+    /// The main digits' colour as last drawn (VALUE / VALUE_HV / VALUE_PROV).
+    last_col: Color,
+    /// Power meter shown (set by the app before `draw_static`): the
+    /// history row holds the power boxes, never the bargraph.
+    pub power: bool,
+    pub pwc: pw::PwCache,
+    /// The "ON" ohm variant is selected (`draw_static`'s `ohm_on`).
+    ohm_on: bool,
+    /// Test current label as last drawn: ohm range | variant << 3, 0x10
+    /// diode, 255 = none drawn, 254 = to redraw / clear (after `invalidate`, or partly
+    /// cleared).
+    last_iohm: u8,
+    /// The "Overflow" caption next to the main readout's "0L" is drawn
+    /// (`ol_word`).
+    ol_word: bool,
+    /// The accuracy label's context (set by the app before `reading`; None
+    /// = no label). The label is in the bargraph's label row, so the
+    /// history row (Settings > Display "DMM row": History) and the power meter
+    /// have none.
+    pub acc: Option<Acc>,
+    /// Settings > Multimeter "Accuracy" (persisted, default ON; the app turns it
+    /// into `acc`).
+    pub acc_on: bool,
+    /// The label as last drawn (`acc_ulps`, the decimals, the unit; None =
+    /// empty) and whether ACC_RECT holds it (false: to draw).
+    acc_k: Option<(u32, u8, &'static str)>,
+    acc_drawn: bool,
+    /// The beeper indicator to show (set by the app, `App::beep_ind`): 0
+    /// none, 1 SHORT (continuity), 2 BEEP (a diode pattern), 3 SHORT (a
+    /// diode-mode short); and the band as drawn (`short_sync`).
+    pub short: u8,
+    short_drawn: u8,
+}
+
+/// Bargraph geometry in the history row's place (rows 150..172 between the
+/// F78 ink, which ends at 146, and the chart frame at 176):
+///   segments  12..410 x 150..158 (50 x 8 px pitch, bargraph.rs)
+///   labels    F14 row 161..172 under the scale: 0 / half / full scale
+///             (bipolar: -FS / 0 / +FS), the full scale with its unit
+///   OL marker 418..472 x 147..160 (red "OL" on overload)
+pub const BAR_RECT: (u16, u16, u16, u16) = (12, 150, 400, 9);
+const BAR_LBL_Y: i16 = 161;
+const BAR_LBL_H: i16 = 12;
+const BAR_OL: sf::Rect = rect(418, 147, 54, 14);
+/// The accuracy label (../docs/dmm-accuracy.md): F14 grey in the label row,
+/// right-aligned under the unit, 5 px after the full-scale label (which
+/// ends at the bar's end, 410); `pm` draws the "+-" sign before the text.
+const ACC_RECT: sf::Rect = rect(415, BAR_LBL_Y, 61, BAR_LBL_H);
+
+/// What the accuracy label needs besides the reading (set by the app; None
+/// = no label: Settings > Multimeter "Accuracy" OFF, or REL in force).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Acc {
+    /// Dmm::model: 0 DM40A, 1 DM40B, 2 DM40C (the stock digit, acc::err_ulps).
+    pub model: u8,
+    /// The temperature sensor is the K thermocouple (the only one the
+    /// manual specifies).
+    pub tc: bool,
+}
+
+/// The absolute uncertainty of `r` per the manual (acc.rs) in units of its
+/// last digit (`r.main.dec`, rounded up); None = no label (no row in the
+/// manual, OL, dashes, a provisional value, the power meter).
+#[inline(never)]
+#[cfg_attr(target_os = "none", link_section = ".text.a2.acc")]
+pub fn acc_ulps(r: &Reading, a: Acc) -> Option<u32> {
+    let v = &r.main;
+    if r.prov || v.ol || v.v.is_nan() || r.power.is_some() {
+        return None;
+    }
+    // deg F: temperature is the only function with a unit ending in F
+    // besides capacitance.
+    let f = v.unit.as_bytes().last() == Some(&b'F');
+    let sp = acc::spec(r.mode, r.range, r.acdc, a.tc, f)?;
+    Some(acc::round_sig(acc::err_ulps(sp, v.v, v.dec, a.model)))
+}
+
+/// `ulps` x 10^-`dec` without trailing zeros ("0.002", "0.0015").
+fn acc_fmt(b: &mut [u8; 16], mut ulps: u32, mut dec: u8) -> &str {
+    while dec > 0 && ulps % 10 == 0 && ulps > 0 {
+        ulps /= 10;
+        dec -= 1;
+    }
+    let mut x = ulps as f32;
+    for _ in 0..dec {
+        x *= 0.1;
+    }
+    crate::dmm::format(b, x, dec)
+}
+
+use crate::scope_ui::{pm, PM_W};
+
+/// The combined view's strip: the value's digits below the uncertainty
+/// grey (`StripData::grey`); the accuracy label (`acc_ulps`, ASCII unit,
+/// no space, as the sub readings) in the lower sub row when it is free,
+/// else in the upper one; none when both hold a sub reading (AC V / A: Hz
+/// and duty) or the "0L" caption.
+#[inline(never)]
+#[cfg_attr(target_os = "none", link_section = ".text.a2.acc")]
+pub fn strip_acc(d: &mut crate::scope_ui::StripData, r: &Reading, acc: Option<Acc>) {
+    let ulps = acc.and_then(|a| acc_ulps(r, a));
+    // The value's digits below the uncertainty (section 5 of the doc).
+    d.grey = acc::grey_from(d.value.as_str().as_bytes(), ulps) as u8;
+    let Some(u) = ulps else { return };
+    let Some(i) = [1, 0].into_iter().find(|&i| d.sub[i].as_str().is_empty()) else { return };
+    let mut b = [0u8; 16];
+    let mut t = crate::scope_ui::Txt::new(acc_fmt(&mut b, u, r.main.dec));
+    ascii_unit(r.main.unit, &mut t);
+    d.sub[i] = t;
+    d.acc = i as u8 + 1;
+}
+
+/// The DMM function row: 7 buttons (the stock six + the power meter, owner
+/// 2026-10-22) of BTN_W px at a BTN_PITCH pitch from x 4: 4 px gaps, 4 px to
+/// both screen edges (4 + 6 x 68 + 64 = 476).
+pub const BTN_N: usize = 7;
+pub const BTN_W: i16 = 64;
+pub const BTN_PITCH: i16 = 68;
+
+/// The W button's coupling (pw::COUP_*): its glyph DC / AC / AC+DC as the
+/// V / A buttons show theirs (`set_power_coup`).
+static POWER_COUP: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+
+/// The W button's coupling for the next button draw (the app: the stored
+/// coupling, the one in force in the power meter).
+pub fn set_power_coup(c: u8) {
+    POWER_COUP.store(c, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// Power meter in AC+DC: the parts layout (doc 3.17, the owner's V2): the
+/// DC / AC sub-lines under V and I (y 61) and under P, the main readout
+/// PARTS_DY lower, the lower row ROW_DY lower, the chart 81 px from y 192,
+/// the side column without VAh. Set by the app with the static draw (a
+/// coupling change redraws the page); every other page and function keeps
+/// the stock geometry (the flag is false there).
+// True only for a power page using the 53 px white-dragon key strip.
+static WD_POWER: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+pub fn set_wd_power(on:bool) {
+    WD_POWER.store(on,core::sync::atomic::Ordering::Relaxed);
+}
+pub fn wd_power()->bool {
+    WD_POWER.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+static PW_PARTS: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+pub const PARTS_DY: i16 = 7;
+pub const PARTS_ROW_DY: i16 = 17;
+
+pub fn set_pw_parts(on: bool) {
+    PW_PARTS.store(on, core::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn pw_parts() -> bool {
+    PW_PARTS.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// The main readout's offset (0 outside the parts layout).
+pub fn main_dy() -> i16 {
+    if pw_parts() { PARTS_DY } else { 0 }
+}
+
+/// The stock MODE / BTN_GLYPH glyph of a power-meter coupling: DC, AC or
+/// AC+DC, as `mode_glyph` gives V / A theirs.
+pub fn pw_glyph(c: u8) -> &'static str {
+    match c {
+        crate::dmm::pw::COUP_DC => "\u{4}",
+        crate::dmm::pw::COUP_AC => "\u{5}",
+        _ => "\u{6}",
+    }
+}
+
+/// AUTO coupling (V / A sub-mode 3) in force, for the next button draw:
+/// the V / A button shows the AUTO glyph (`auto_pair`), the setting, not
+/// the part AUTO shows (that is the glyph above the unit, "AUTO" beside it).
+static CPL_AUTO: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// The AUTO coupling for the next button draw (the app: `Dmm::cpl_auto`).
+pub fn set_cpl_auto(on: bool) {
+    CPL_AUTO.store(on, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// The buttons' last sub-modes (`dmm::submem`), for the next button draw: the
+/// icons of the functions not in force show what a tap opens.
+static BTN_MEM: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+
+/// `Dmm::sub_mem` for the next button draw.
+pub fn set_btn_mem(mem: u8) {
+    BTN_MEM.store(mem, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// The V / A button in the AUTO coupling: the letter and our "AC/DC" mark
+/// (BTN_GLYPH 0x09, stockfont_w.rs from tools/mkwglyph.py: the stock AC and
+/// DC button glyphs scaled down, side by side with a slash), distinct from
+/// the AC+DC glyph (the two stacked) and the plain DC / AC ones.
+fn auto_pair(x: i16, y: i16, h: i16, c: Color, letter: &str) {
+    btn_pair(x, y, h, c, (sf::LETTERS, letter, 0), (sf::BTN_GLYPH, "\u{9}", 0), 3);
+}
+
+/// Left edge of function button `i`.
+pub const fn btn_x(i: usize) -> i16 {
+    4 + BTN_PITCH * i as i16
+}
+
+/// Function button under x (the 4 px gaps split 2 / 2 between neighbours).
+fn btn_col(x: u16) -> usize {
+    (x.saturating_sub(2) as usize / BTN_PITCH as usize).min(BTN_N - 1)
+}
+
+/// Two glyph runs centred together in a function button (3 px apart at
+/// their advance boxes): (font, text, dy) each.
+fn btn_pair(x: i16, y: i16, h: i16, c: Color, a: (sf::Font, &str, i16), b: (sf::Font, &str, i16), gap: i16) {
+    let (wa, wb) = (sf::text_width(a.0, a.1, 0), sf::text_width(b.0, b.1, 0));
+    let x0 = x + (BTN_W - (wa + gap + wb)) / 2;
+    sf::glyphs(a.0, rect(x0, y + a.2, wa + 1, h), a.1, tone::on(c), c, 1, 0);
+    sf::glyphs(b.0, rect(x0 + wa + gap, y + b.2, wb + 1, h), b.1, tone::on(c), c, 1, 0);
+}
+
+/// Bottom button `i` (0..6) with its stock glyphs, in the box (x, y, BTN_W,
+/// h) (DMM page: BTN_Y; combined view: the function band). The stock 76 px
+/// buttons placed their glyphs at fixed offsets; at 64 px every button
+/// centres its glyph run (`btn_pair`). `ohm_on`: the stock m+8 "ON" (low-
+/// current, in-circuit) ohm variant is selected (dmm.rs `ohm_var`): the ohm
+/// button carries the stock small "ON" tag (gui_v2_6.h: glyph 0x20 of font
+/// 0x0806c724, 20 x 12) right of the ohm glyph. Button 6 = the power meter:
+/// "W" in the LETTERS face (our W of that face, stockfont_w.rs).
+fn dmm_button(i: usize, x: i16, y: i16, h: i16, outside: Color, selected: bool, mode: u8, acdc: bool, ohm_on: bool) {
+    let c = if selected { tone::PICK } else { BTN };
+    sf::rbox(rect(x, y, BTN_W, h), 8, c, outside);
+    let mem = BTN_MEM.load(core::sync::atomic::Ordering::Relaxed);
+    let sub = if CPL_AUTO.load(core::sync::atomic::Ordering::Relaxed) {
+        3
+    } else if acdc {
+        2
+    } else {
+        matches!(mode, 0 | 2 | 4..=6) as u8
+    };
+    match i {
+        0 | 1 => {
+            let (amp, l) = (i == 1, if i == 1 { "A" } else { "V" });
+            match submem::btn_coupling(mem, amp, mode, sub) {
+                3 => auto_pair(x, y, h, c, l),
+                k => btn_pair(x, y, h, c, (sf::LETTERS, l, 0), (sf::BTN_GLYPH, ["\u{4}", "\u{5}", "\u{6}"][k as usize], 0), 3),
+            }
+        }
+        2 => {
+            if ohm_on {
+                let w = sf::text_width(sf::BTN_GLYPH, "\u{3a9}", 0);
+                let x0 = x + (BTN_W - (w + 3 + 20)) / 2;
+                sf::glyphs(sf::BTN_GLYPH, rect(x0, y - 1, w + 1, h), "\u{3a9}", tone::on(c), c, 1, 0);
+                sf::glyphs(sf::ON_TAG, rect(x0 + w + 3, y + h / 2 - 3, 21, 12), " ", tone::on(c), c, 1, 0);
+            } else {
+                sf::glyphs(sf::BTN_GLYPH, rect(x, y - 1, BTN_W, h), "\u{3a9}", tone::on(c), c, 8, 0);
+            }
+        }
+        3 => sf::glyphs(sf::BTN_GLYPH, rect(x, y, BTN_W, h), "\u{11}", tone::on(c), c, 8, 0),
+        // The sub-mode in force or a tap's first (`submem`).
+        4 => {
+            let (d, k) = ((sf::BTN_GLYPH, "\u{8}", -1), (sf::BTN_GLYPH, "\u{7}", 0));
+            let (a, b) = if submem::btn_cont_diode(mem, mode) == 11 { (k, d) } else { (d, k) };
+            btn_pair(x, y, h, c, a, b, 3)
+        }
+        5 => {
+            let (f, t) = ((sf::BTN_GLYPH, "\u{10}", -2), (sf::BTN_GLYPH, "\u{2103}", 0));
+            let (a, b) = if submem::btn_hz_temp(mem, mode) == 15 { (t, f) } else { (f, t) };
+            btn_pair(x, y, h, c, a, b, 3)
+        }
+        _ => {
+            let g = pw_glyph(POWER_COUP.load(core::sync::atomic::Ordering::Relaxed));
+            btn_pair(x, y, h, c, (sf::LETTERS, "W", 0), (sf::BTN_GLYPH, g, 0), 3)
+        }
+    }
+}
+
+/// Function band of the combined view (a tap on the meter strip opens it):
+/// the DMM page's six function buttons over the bottom of the graph, from
+/// the 1 px line at FUNC_Y (3 px under the panel's T- button) down to the
+/// measurement bar.
+pub const FUNC_Y: u16 = 258;
+
+pub fn func_band(button: Button, mode: u8, acdc: bool, ohm_on: bool) {
+    lcd::fill_rect(0, FUNC_Y, lcd::W, MEAS_Y - FUNC_Y, S_BAR);
+    // The scope panel's last block (MATH, from y 246) straddles the band:
+    // in the panel column the band runs from the block's top to the screen
+    // bottom, so no half block shows while the band is open (band_close
+    // repaints the page).
+    let py = crate::scope_ui::panel_rect(3 * crate::scope_ui::BLK_MATH).y as u16;
+    lcd::fill_rect(BAND_PANEL_X, py, lcd::W - BAND_PANEL_X, lcd::H - py, S_BAR);
+    lcd::fill_rect(BAND_PANEL_X, py, lcd::W - BAND_PANEL_X, 1, S_FRAME);
+    lcd::fill_rect(0, FUNC_Y, lcd::W, 1, S_FRAME);
+    let sel = button_index(button);
+    // Power meter: the V / A buttons with their plain DC glyphs.
+    let mode = if button == Button::Power { 255 } else { mode };
+    for i in 0..BTN_N {
+        dmm_button(i, btn_x(i), FUNC_Y as i16 + 4, 36, S_BAR, i == sel, mode, acdc, ohm_on);
+    }
+}
+
+/// Left edge of the scope page's right panel (scope_ui::PANEL), whose last
+/// key ends below the measurement bar.
+const BAND_PANEL_X: u16 = crate::scope_ui::PANEL_X as u16;
+
+/// Function button (0..6) of the band under a tap, None outside the band.
+pub fn func_band_hit(x: u16, y: u16) -> Option<usize> {
+    if (FUNC_Y..MEAS_Y).contains(&y) { Some(btn_col(x)) } else { None }
+}
+
+// ------------------------------------------------------------ chips
+
+/// Chip fill (temperature sensor pill).
+const CHIP: Color = tone::KEY;
+
+/// Temperature sensor chip (owner 2026-10-13: the sensor type must be
+/// legible at a glance): the full T_LABELS name in TEXT22 on a CHIP pill,
+/// on the DMM page in the aux2 slot, in the meter strip as the second sub
+/// row. Pill: text + 2 x CHIP_PAD wide.
+const CHIP_PAD: i16 = 8;
+
+/// Copy `parts` into `buf` (truncated), returning the text.
+fn join<'a>(buf: &'a mut [u8; 24], parts: &[&str]) -> &'a str {
+    let mut n = 0;
+    for p in parts {
+        let k = p.len().min(24 - n);
+        buf[n..n + k].copy_from_slice(&p.as_bytes()[..k]);
+        n += k;
+    }
+    core::str::from_utf8(&buf[..n]).unwrap_or("")
+}
+
+impl DmmView {
+    pub const fn new() -> Self {
+        DmmView {
+            last_txt: [0, 0, 0, 0, 0, 0, 0, 0, 8],
+            last_fmt: 255,
+            last_slot: false,
+            ext_slot: false,
+            last_unit: "",
+            last_mode: 255,
+            last_top: None,
+            last_aux: [false; 2],
+            alt: false,
+            label: None,
+            last_label: None,
+            last_lim: 255,
+            last_chip: None,
+            aux_val: [None; 2],
+            aux_unit: [None; 2],
+            bar_on: true,
+            bar: crate::bargraph::Bar::new(BAR_RECT.0, BAR_RECT.1, BAR_RECT.2, BAR_RECT.3, false),
+            bar_scale: None,
+            bar_ol: None,
+            hv_red: false,
+            last_col: VALUE,
+            power: false,
+            pwc: pw::PwCache::new(),
+            ohm_on: false,
+            last_iohm: 254,
+            ol_word: false,
+            acc: Some(Acc { model: 2, tc: true }),
+            acc_on: true,
+            acc_k: None,
+            acc_drawn: false,
+            short: 0,
+            short_drawn: 0,
+        }
+    }
+
+    /// The beeper indicator's band holds the aux row (in diode its aux1
+    /// slot: `short_rect`): `reading` leaves it.
+    fn band(&self) -> bool {
+        self.short_drawn != 0
+    }
+
+    /// The band's box for indicator value `k`.
+    fn short_rect(k: u8) -> sf::Rect {
+        if k == 1 { SHORT_RECT } else { SHORT_RECT_DIODE }
+    }
+
+    /// Draw or clear the beeper indicator's band (SHORT_RECT) after a
+    /// change of `short`; a clear hands the aux row back to `reading`
+    /// (its next call repaints the aux values and the test current).
+    pub fn short_sync(&mut self) {
+        let want = if self.power || short_style() & 1 == 0 { 0 } else { self.short };
+        if want == self.short_drawn {
+            return;
+        }
+        let b = Self::short_rect(if want != 0 { want } else { self.short_drawn });
+        self.short_drawn = want;
+        if want != 0 {
+            sf::rbox(b, 6, SHORT_BG, BG);
+            // The scope's 26 px face (the status bar's F21 lacks B / E).
+            sf::glyphs(sf::ASCII26, b, if want == 2 { "BEEP" } else { "SHORT" }, 0xFFFF, SHORT_BG, 8, 2);
+        } else {
+            lcd::fill_rect(b.x as u16, b.y as u16, b.w as u16, b.h as u16, BG);
+        }
+        // The band covers / uncovers the aux values and the test current:
+        // nothing of them is on the screen now.
+        self.aux_val = [None; 2];
+        self.aux_unit = [None; 2];
+        self.last_aux = [false; 2];
+        self.last_iohm = 255;
+    }
+
+    /// The accuracy label of `r` (the end of `reading`; `ulps`: `acc_ulps`
+    /// of it under `acc`): drawn on a change.
+    #[inline(never)]
+    #[cfg_attr(target_os = "none", link_section = ".text.a2.acc")]
+    fn acc_update(&mut self, r: &Reading, ulps: Option<u32>) {
+        if !self.bar_on || self.power {
+            return;
+        }
+        let k = ulps.map(|u| (u, r.main.dec, r.main.unit));
+        if self.acc_drawn && self.acc_k == k {
+            return;
+        }
+        self.acc_k = k;
+        self.acc_drawn = true;
+        self.acc_draw();
+    }
+
+    /// Paint ACC_RECT with the label as kept: "+-0.0020V" right-aligned,
+    /// grey F14 as the scale labels; the number alone when that is too wide
+    /// ("0.0060MHz": the unit is the readout's, right above).
+    #[inline(never)]
+    #[cfg_attr(target_os = "none", link_section = ".text.a2.acc")]
+    fn acc_draw(&self) {
+        let b = ACC_RECT;
+        lcd::fill_rect(b.x as u16, b.y as u16, b.w as u16, b.h as u16, BG);
+        let Some((u, dec, unit)) = self.acc_k else { return };
+        let mut nb = [0u8; 16];
+        let mut ub = [0u8; 16];
+        let num = acc_fmt(&mut nb, u, dec);
+        let mut t = crate::scope_ui::Txt::new(num);
+        t.push(sf::unit_text(unit, &mut ub));
+        let t = if sf::text_width(sf::F14, t.as_str(), 1) <= b.w - PM_W { t } else { crate::scope_ui::Txt::new(num) };
+        let w = sf::text_width(sf::F14, t.as_str(), 1);
+        let x = b.x + b.w - w;
+        sf::label(sf::F14, rect(x, b.y, w, b.h), t.as_str(), DIM, BG, 4, 1);
+        pm(x - PM_W, b.y + 1, DIM);
+    }
+
+    /// Bargraph scale labels for full scale `fs` in `unit` (empty = none,
+    /// temperature).
+    fn bar_labels(&self, fs: f32, unit: &str) {
+        lcd::fill_rect(8, BAR_LBL_Y as u16, 468, BAR_LBL_H as u16, BG);
+        // The row clear took the accuracy label too.
+        if self.acc_drawn {
+            self.acc_draw();
+        }
+        if unit.is_empty() {
+            return;
+        }
+        let num = |b: &mut [u8; 16], v: f32| -> usize {
+            let mut t = [0u8; 16];
+            let s = crate::dmm::format(&mut t, v, 2);
+            let s = if s.as_bytes().contains(&b'.') { s.trim_end_matches('0').trim_end_matches('.') } else { s };
+            let n = s.len().min(16);
+            b[..n].copy_from_slice(&s.as_bytes()[..n]);
+            n
+        };
+        // The unit as the readout and the accuracy label beside it spell
+        // it (F14 has the ohm glyph): "600 KΩ", not "600 kOhm".
+        let mut ub = [0u8; 16];
+        let us = sf::unit_text(unit, &mut ub);
+        let (bx, mid, end) = (self.bar.x as i16, self.bar.mid_x() as i16, self.bar.end_x() as i16);
+        // Left / centre / right labels.
+        let mut l = [0u8; 16];
+        let mut c = [0u8; 16];
+        let mut r = [0u8; 24];
+        let mut v = [0u8; 16];
+        let k = num(&mut v, fs);
+        let (nl, nc, mut nr);
+        if self.bar.bipolar {
+            l[0] = b'-';
+            l[1..1 + k].copy_from_slice(&v[..k]);
+            nl = 1 + k;
+            c[0] = b'0';
+            nc = 1;
+            r[0] = b'+';
+            r[1..1 + k].copy_from_slice(&v[..k]);
+            nr = 1 + k;
+        } else {
+            l[0] = b'0';
+            nl = 1;
+            nc = num(&mut c, fs / 2.0);
+            r[..k].copy_from_slice(&v[..k]);
+            nr = k;
+        }
+        sf::label(sf::F14, rect(bx, BAR_LBL_Y, 80, BAR_LBL_H), core::str::from_utf8(&l[..nl]).unwrap_or(""), DIM, BG, 1, 1);
+        r[nr] = b' ';
+        let k = us.len().min(24 - nr - 1);
+        r[nr + 1..nr + 1 + k].copy_from_slice(&us.as_bytes()[..k]);
+        nr += 1 + k;
+        sf::label(sf::F14, rect(mid - 40, BAR_LBL_Y, 81, BAR_LBL_H), core::str::from_utf8(&c[..nc]).unwrap_or(""), DIM, BG, 8, 1);
+        sf::label(sf::F14, rect(end - 120, BAR_LBL_Y, 120, BAR_LBL_H), core::str::from_utf8(&r[..nr]).unwrap_or(""), DIM, BG, 4, 1);
+    }
+
+    /// UF-30: feed the bargraph with a raw (un-smoothed, pre-REL) reading;
+    /// bipolar in DC V / mV / A (not AC+DC), unipolar elsewhere, empty in
+    /// temperature (no meaningful full scale). No-op in history mode.
+    pub fn bar_update(&mut self, r: &Reading) {
+        if !self.bar_on || self.power {
+            return;
+        }
+        let temp = r.mode == 15;
+        let fs = crate::bargraph::mode_full_scale(r.mode, r.range, r.main.dec, r.main.unit);
+        let key = if temp { (0, "", false) } else { (fs.to_bits(), r.main.unit, self.bar.bipolar) };
+        if self.bar_scale != Some(key) {
+            self.bar_scale = Some(key);
+            self.bar_labels(fs, key.1);
+        }
+        let f = if temp { Some(0.0) } else { crate::bargraph::frac(r.main.v, fs, r.main.ol) };
+        // The overflow mark: "OL".
+        let ol = f.is_none();
+        if self.bar_ol != Some(ol) {
+            self.bar_ol = Some(ol);
+            sf::label(sf::F14, BAR_OL, if ol { "OL" } else { "" }, 0xF800, BG, 1, 1);
+        }
+        self.bar.update(f);
+    }
+
+    /// Static part of the standalone DMM page.
+    pub fn draw_static(&mut self, button: Button, mode: u8, acdc: bool, ohm_on: bool) {
+        lcd::fill_rect(0, BAR_H, lcd::W, lcd::H - BAR_H, BG);
+        lcd::fill_rect(0, 0, lcd::W, BAR_H, BAR);
+            if self.bar_on && !self.power {
+            self.bar.bipolar = matches!(mode, 1 | 3 | 7..=9) && !acdc;
+            self.bar.draw_static(BG);
+            self.bar_scale = None;
+            self.bar_ol = None;
+        } else if !self.power {
+            // (The power meter draws its own boxes: ui::pw power_row.)
+            for i in 0..5i16 {
+                sf::rbox(rect(5 + 95 * i, 153, 88, 19), 3, BAR, BG);
+            }
+        }
+        self.ohm_on = ohm_on;
+        let sel = button_index(button);
+        let mode = if button == Button::Power { 255 } else { mode };
+        // 36 px tall (rows 280..315) and from x 4: 4 px off the screen edges.
+        if !wd_power() {
+            for i in 0..BTN_N {
+                dmm_button(i, btn_x(i), BTN_Y as i16, 36, BG, i == sel, mode, acdc, ohm_on);
+            }
+        }
+        self.invalidate();
+    }
+
+    /// The main readout has the extra-digit layout as last drawn.
+    pub fn slot(&self) -> bool {
+        self.last_slot
+    }
+
+    pub fn invalidate(&mut self) {
+        self.last_label = Some("");
+        self.last_fmt = 255;
+        self.last_unit = "";
+        self.last_mode = 255;
+        self.last_top = None;
+        self.last_lim = 255;
+        self.last_chip = None;
+        self.aux_val = [None; 2];
+        self.aux_unit = [None; 2];
+        self.pwc = pw::PwCache::new();
+        self.last_iohm = 254;
+        self.acc_drawn = false;
+        self.short_drawn = 0;
+    }
+
+    /// Draw a reading on the standalone DMM page. `hold`: Meter::hold_state
+    /// (0 RUN, 1 HOLD, 2 AutoHold tracking, 3 AutoHold captured); `lim`:
+    /// Meter::verdict.
+    pub fn reading(&mut self, r: &Reading, hold: u8, lim: u8) {
+        let mut buf = [0u8; 16];
+        let (s, f, ext) = fmt7(&mut buf, &r.main, true);
+        let mut ub = [0u8; 16];
+        let unit = sf::unit_text(r.main.unit, &mut ub);
+        // ui-review #13: the stock >= 30 V cue, the value in VALUE_HV (V
+        // functions, set by the app from the live reading); a provisional
+        // value in VALUE_PROV. A colour change repaints every digit.
+        // The beeper indicator (`short`): the digits green.
+        let color = if r.prov {
+            VALUE_PROV
+        } else if self.short != 0 && short_style() & 2 != 0 {
+            SHORT_FG
+        } else if self.hv_red {
+            VALUE_HV
+        } else {
+            if r.main.ol { VALUE } else { tone::PAPER }
+        };
+        let recolor = self.last_col != color;
+        self.last_col = color;
+        let vcol = if r.prov { VALUE_PROV } else { tone::LILAC };
+        // The digits below the uncertainty (doc dmm-accuracy.md section 5):
+        // grey from cell `grey` on (7: the extra digit only, 8: none).
+        let ulps = if self.power { None } else { self.acc.and_then(|a| acc_ulps(r, a)) };
+        let grey = if ulps.is_some() { acc::grey_from(s.as_bytes(), ulps).min(7) as u8 } else { 8 };
+        let last_grey = self.last_txt[8];
+        self.last_txt[8] = grey;
+        // The extra-digit layout: whenever the digit can appear (never for
+        // OL / "--" (format 4), nor in the power meter); a value whose 7
+        // cells need the sign cell for a digit (out of the format's range)
+        // falls back to the stock cells.
+        let slot = (self.ext_slot && !self.power && f < 4 && matches!(s.as_bytes()[0], b' ' | b'-')) || ext.is_some();
+        // The 8 cells of that layout: the reading and the extra digit.
+        let mut tb = [b' '; 8];
+        tb[..7].copy_from_slice(&s.as_bytes()[..7]);
+        if let Some(e) = ext {
+            tb[7] = e;
+        }
+        let n = if slot { 8 } else { 7 };
+        let t = core::str::from_utf8(&tb[..n]).unwrap_or("");
+        // Only the changed digits are redrawn (cell layout unchanged).
+        let same_layout = self.last_fmt == f && self.last_slot == slot && !recolor;
+        let prev_txt = self.last_txt;
+        let prev = if same_layout { core::str::from_utf8(&prev_txt[..n]).unwrap_or("") } else { "" };
+        self.last_txt[..8].copy_from_slice(&tb);
+        self.last_fmt = f;
+        let last_slot = core::mem::replace(&mut self.last_slot, slot);
+        // Bit 4: AUTO coupling (the mode is the part shown), bits 5..6: the
+        // power coupling (1 DC, 2 AC, 3 AC+DC), 7: AC+DC.
+        let pk = |c: u8| match c {
+            crate::dmm::pw::COUP_DC => 1u8,
+            crate::dmm::pw::COUP_AC => 2,
+            _ => 3,
+        };
+        let mkey = r.mode | (r.cpl_auto as u8) << 4 | (r.acdc as u8) << 7 | r.power.map_or(0, |p| pk(p.coup) << 5);
+        // Extra-digit layout: CELLS_X from XT_X (12..402), the digit in the
+        // last cell at full size; its box runs past 400 so a full draw
+        // clears the stock cells' end (40..400). Leaving it, the stock cells
+        // start at 40 and end at 400: the strips 12..40 (the HV lightning's
+        // box, which the app redraws with the layout change, `hv_warning`)
+        // and 400..402 are cleared.
+        let (x0, w, cells): (i16, i16, &[u8]) = if slot { (XT_X, XT_END - XT_X, &CELLS_X[f & 3]) } else { (40, 360, &CELLS[f]) };
+        // The power meter's parts layout: PARTS_DY lower (0 elsewhere).
+        let md = main_dy();
+        if last_slot && !slot {
+            lcd::fill_rect(XT_X as u16, (68 + md) as u16, (40 - XT_X) as u16, 80, BG);
+            lcd::fill_rect(400, (68 + md) as u16, (XT_END - 400) as u16, 80, BG);
+        }
+        // The caption after the "0L" (`ol_word`): cleared before the cells
+        // (a value's digits reach into its box), drawn after them.
+        let ow = rect(OL_WORD.x, OL_WORD.y + md, OL_WORD.w, OL_WORD.h);
+        let ok = r.main.ol;
+        if !ok && self.ol_word {
+            lcd::fill_rect(ow.x as u16, ow.y as u16, ow.w as u16, ow.h as u16, BG);
+            self.ol_word = false;
+        }
+        sf::cells_diff(sf::F78, rect(x0, 68 + md, w, 80), t, prev, cells, color, BG, (VALUE_LOW, grey, last_grey));
+        if ok && (!same_layout || !self.ol_word) {
+            ol_word(ow, color);
+            self.ol_word = true;
+        }
+        if self.last_unit != r.main.unit || self.last_mode != mkey {
+            self.last_unit = r.main.unit;
+            self.last_mode = mkey;
+            // The aux row layout follows the mode (AC+DC tags, loop caption).
+            self.aux_val = [None; 2];
+            self.aux_unit = [None; 2];
+            // From x 406: 3 px clear of the main cells (..402; the old
+            // half-size +1 digit touched the unit at 404, issue #136).
+            // Power meter fallback "VA": its V and A touch at the stock -1.
+            // The UNIT face has no 'h' (power meter energy: Wh / VAh):
+            // LETTERS, 1 px apart when that fits the box (W and h touch).
+            let mut uf = if sf::has_all(sf::UNIT, unit) { sf::UNIT } else { sf::LETTERS };
+            let mut sp = if r.main.unit.ends_with("VA") {
+                1
+            } else if uf.0 != sf::UNIT.0 {
+                // V / A of the stock overhang by 1: 2 px spacing for "VAh".
+                if sf::text_width(uf, unit, 2) <= 70 { 2 } else { 0 }
+            } else {
+                -1
+            };
+            // Wider than the 70 px box ("MHz", "mW" in UNIT, "mWh"): the
+            // narrower LETTERS, else TEXT22 (device check 92fb8fa: no unit
+            // is cut).
+            for (f, s) in [(sf::LETTERS, 0), (sf::TEXT22, 1)] {
+                if sf::text_width(uf, unit, sp) <= 70 {
+                    break;
+                }
+                if sf::has_all(f, unit) {
+                    (uf, sp) = (f, s);
+                }
+            }
+            lcd::fill_rect(403, (114 + md) as u16, 3, 32, BG);
+            sf::label(uf, rect(406, 114 + md, 70, 32), unit, tone::LILAC, BG, 4, sp);
+            // Stock box (437,76,32,32) align 7, widened 3 px right so the
+            // 35 px AC glyph is not clipped (ends at 471, 3 px after the
+            // limit badge 403..433).
+            // Power meter: the glyph of the coupling (DC / AC / AC+DC), as
+            // V / A show theirs; the limit badge left of it (ui::pw::coupling).
+            let g = match r.power {
+                Some(p) if self.power => pw_glyph(p.coup),
+                _ => mode_glyph(r.mode, r.acdc || r.power.is_some()),
+            };
+            sf::label(sf::MODE, rect(437, 76 + md, 35, 32), g, tone::LILAC, BG, 7, 0);
+            // The power meter's "@load" mark slot (ui::pw `coupling` redraws
+            // it with the next reading; no other function paints there).
+            let m = pw::LOAD_MARK;
+            lcd::fill_rect(m.x as u16, (m.y + md) as u16, m.w as u16, m.h as u16, BG);
+            self.pwc.coup_invalidate();
+            // The AUTO-coupling label shares the limit badge's slot.
+            self.last_lim = 255;
+            if !r.parts() && !self.band() {
+                // Leaving AC+DC / AUTO: the tag slots left of the aux values
+                // (the ohm test current label's left part).
+                for i in 0..2 {
+                    lcd::fill_rect(AUX_TAG_X[i] as u16, 36, (AUX_VX[i] - AUX_TAG_X[i]) as u16, 30, BG);
+                }
+                if self.last_iohm != 255 {
+                    self.last_iohm = 254;
+                }
+            }
+        }
+        // Aux readouts (stock: value right-aligned cells at y 40, unit after).
+        let (mut aux, lp, bd) = aux_shown(r);
+        let band = self.band();
+        if band {
+            // The beeper indicator's band holds the row, in diode all but
+            // the Ω value (`short_sync`).
+            aux = [None, if self.short_drawn == 1 { None } else { aux[1] }];
+        }
+        // Ohm / continuity / diode: the test current, small, in the empty aux1 slot
+        // (`test_current_label`). Cleared before the aux rows (an aux1 that
+        // replaces it paints over the cleared box), drawn after them (the
+        // aux1 clear below and the unit change above mark it for a redraw).
+        let ik = match r.mode {
+            _ if band => 255,
+            10 if aux[0].is_none() && !self.power => r.range.clamp(0, 7) as u8 | (self.ohm_on as u8) << 3,
+            12 if aux[0].is_none() && !self.power => 0x10,
+            13 if !self.power => match r.aux2 {
+                Some(v) if v.unit == crate::dmm::CAP_CHG_UNIT => 0x21,
+                Some(v) if v.unit == crate::dmm::CAP_NOISE_UNIT => 0x22,
+                Some(_) => 0x20,
+                None => 255,
+            },
+            11 if aux[0].is_none() && !self.power => 0x11,
+            _ => 255,
+        };
+        if (ik == 255 || (ik & 0xF0 == 0x20) != (self.last_iohm & 0xF0 == 0x20)) && self.last_iohm != 255 {
+            let b = if self.last_iohm & 0xF0 == 0x20 { CAP_DIS_RECT } else { OHM_I_RECT };
+            lcd::fill_rect(b.x as u16, b.y as u16, b.w as u16, b.h as u16, BG);
+            self.last_iohm = 255;
+        }
+        let temp = r.mode == 15 && self.label.is_some();
+        let load = r.power.is_some_and(|p| p.comp) && self.power;
+        for (i, a) in aux.iter().enumerate() {
+            let bdi = bd == Some(i);
+            // Value boxes end 4 px before the unit (separate items: >= 3 px).
+            let (vx, ux) = (AUX_VX[i] + 30, if i == 0 { 178 } else { 400 });
+            if i == 1 && temp {
+                // Sensor chip (CHIP_PAD note), right-aligned in the aux2
+                // slot (260..476); redrawn only on a change.
+                let l = self.label.unwrap_or("");
+                if self.last_chip != self.label || !self.last_aux[1] {
+                    let w = sf::text_width(sf::TEXT22, l, 0) + 2 * CHIP_PAD;
+                    let c = rect(472 - w, 38, w, 26);
+                    lcd::fill_rect(260, 36, (c.x - 260) as u16, 30, BG);
+                    lcd::fill_rect(c.x as u16, 36, (476 - c.x) as u16, 2, BG);
+                    lcd::fill_rect(c.x as u16, 64, (476 - c.x) as u16, 2, BG);
+                    lcd::fill_rect(472, 38, 4, 26, BG);
+                    sf::rbox(c, 6, CHIP, BG);
+                    sf::glyphs(sf::TEXT22, c, l, FG, CHIP, 8, 0);
+                    self.last_chip = self.label;
+                    self.aux_val[1] = None;
+                    self.aux_unit[1] = None;
+                }
+                self.last_aux[1] = true;
+                continue;
+            }
+            if i == 1 && self.last_chip.take().is_some() {
+                // Leaving temperature: the chip spans columns the value /
+                // unit boxes below do not repaint (397..398).
+                lcd::fill_rect(260, 36, 216, 30, BG);
+                self.aux_val[1] = None;
+                self.aux_unit[1] = None;
+            }
+            match a {
+                Some(v) => {
+                    let mut t = [0u8; 16];
+                    let txt = meter::text(&mut t, v);
+                    let mut u = [0u8; 16];
+                    let mut key = [0u8; 16];
+                    let kn = txt.len().min(16);
+                    key[..kn].copy_from_slice(&txt.as_bytes()[..kn]);
+                    let vkey = Some((key, (i == 1 && lp) as u8 | (r.parts() as u8) << 1 | (bdi as u8) << 2 | (r.prov as u8) << 3 | (r.main.ol as u8) << 4));
+                    if self.aux_val[i] == vkey {
+                        // Value part unchanged.
+                    } else if bdi {
+                        // Burden voltage (doc 3.15): the F14 caption right-
+                        // aligned before the value, boxes tiling the slot as
+                        // the loop percentage's (aux2: 256..396; aux1:
+                        // 8..175, the value's box ending where the plain
+                        // one does), so no older text stays behind.
+                        // The caption hugs the value (6 px before its
+                        // ink, as the AC+DC tags; issue #136).
+                        let (cx, vx0, vw) = if i == 0 { (8, 68, 107) } else { (256, 316, 81) };
+                        caption_value(cx, vx0 + vw, BURDEN_CAP, txt, vcol);
+                    } else if i == 1 && lp {
+                        // UF-26: "-25.0".."125.0" (<= 78 px: ink from 319)
+                        // right-aligned in 316..396, the F14 caption
+                        // right-aligned before it (ink from ~272 at the
+                        // widest: clear of aux1's unit box, which ends at
+                        // 254; the None branch below clears it). The two
+                        // boxes tile 256..396, so an older text leaves
+                        // nothing behind.
+                        caption_value(256, 397, LOOP_CAP, txt, vcol);
+                    } else if r.parts() {
+                        // AC+DC / AUTO: the part's tag (AC for aux1, DC for aux2)
+                        // right before its value, which stays right-aligned
+                        // in its box: tag box from AUX_TAG_X to 4 px left
+                        // of the text (both labels repaint their bg).
+                        let end = vx - 30 + 137;
+                        let te = (end - sf::text_width(sf::LETTERS, txt, 0) - 4).max(AUX_TAG_X[i] + 24);
+                        sf::label(sf::AUX_TAG, rect(AUX_TAG_X[i], 36, te - AUX_TAG_X[i], 30), AUX_TAGS[i], tone::LILAC, BG, 4, 0);
+                        sf::label(sf::LETTERS, rect(te, 36, end - te, 30), txt, vcol, BG, 4, 0);
+                    } else if v.ol && !r.main.ol {
+                        // "0L" with "Overflow" (F14) before it, unless the
+                        // main readout's caption already says it (the
+                        // power meter's V / I are OL only with it): two
+                        // boxes tiling the plain one, so a value after it
+                        // leaves nothing behind.
+                        sf::label(sf::F14, rect(vx - 30, 36, 81, 30), "Overflow", vcol, BG, 4, 1);
+                        sf::label(sf::LETTERS, rect(vx + 51, 36, 56, 30), txt, vcol, BG, 4, 0);
+                    } else {
+                        sf::label(sf::LETTERS, rect(vx - 30, 36, 137, 30), txt, vcol, BG, 4, 0);
+                    }
+                    if self.aux_val[i] != vkey {
+                        // The power meter's parts sub-line under it.
+                        self.pwc.sub_invalidate(i);
+                    }
+                    self.aux_val[i] = vkey;
+                    // AC+DC: the aux1 unit box (V..uA, <= 48 px) ends at 231,
+                    // the aux2 tag slot starts at 232; else full width (kHz 57 px).
+                    // Power meter, "At load" on: "@load" after the V unit
+                    // (doc 3.16), in the unit box's own columns.
+                    let lm = i == 0 && load;
+                    let ukey = Some((v.unit, r.parts() as u8 | (lm as u8) << 1));
+                    if self.aux_unit[i] != ukey {
+                        self.aux_unit[i] = ukey;
+                        self.pwc.sub_invalidate(i);
+                        let uw = if i == 0 && r.parts() { 54 } else { 76 };
+                        lcd::fill_rect((ux - 1) as u16, 36, 4, 30, BG);
+                        // Energy units (Wh, VAh: power meter): the 'h'
+                        // ascender is above the caps; 1 px lower, its glyphs
+                        // 1 px apart (W and h touch at 0).
+                        let hh = v.unit.ends_with('h') as i16;
+                        let ut = sf::unit_text(v.unit, &mut u);
+                        let sp = if hh == 1 && sf::text_width(sf::LETTERS, ut, 2) <= uw - 3 { 2 } else { 0 };
+                        lcd::fill_rect((ux + 3) as u16, 36, (uw - 3) as u16, 1, BG);
+                        sf::label(sf::LETTERS, rect(ux + 3, 36 + hh, uw - 3, 30 - hh), ut, tone::LILAC, BG, 1, sp);
+                        if lm {
+                            let mx = ux + 3 + sf::text_width(sf::LETTERS, ut, sp) + 6;
+                            sf::label(sf::F14, rect(mx, 36, ux + uw - mx, 30), LOAD_CAP, tone::LILAC, BG, 1, 1);
+                        }
+                    }
+                    self.last_aux[i] = true;
+                }
+                None if self.last_aux[i] => {
+                    // aux1 from the burden caption's left edge (8; empty
+                    // otherwise outside AC+DC); AC+DC / AUTO (a placeholder
+                    // without its parts): from the part's tag slot.
+                    let x0 = if i == 0 || r.parts() { AUX_TAG_X[i] } else { vx - 30 };
+                    lcd::fill_rect(x0 as u16, 36, (ux + 76 - x0) as u16, 30, BG);
+                    if i == 0 && self.last_iohm != 255 {
+                        self.last_iohm = 254;
+                    }
+                    self.last_aux[i] = false;
+                    self.aux_val[i] = None;
+                    self.aux_unit[i] = None;
+                }
+                None => {}
+            }
+        }
+        if ik == 0x22 {
+            if self.last_iohm != ik {
+                cap_noise_label();
+                self.last_iohm = ik;
+            }
+        } else if ik & 0xF0 == 0x20 {
+            // Every reading: the node voltage moves.
+            cap_discharge_label(r.aux2.map_or(0.0, |v| v.v), ik == 0x21, self.last_iohm != ik);
+            self.last_iohm = ik;
+        } else if ik != 255 && self.last_iohm != ik {
+            test_current_label(r.mode, r.range, self.ohm_on);
+            self.last_iohm = ik;
+        }
+        // The phase is part of the key only while it alternates: no
+        // repaint every second otherwise.
+        // The key holds the auto state itself: AUTO+ and a manual range
+        // both have auto_plus set (v_auto stays 1 under a manual range), so
+        // the old key (auto && !auto_plus, .., auto_plus) was the same for
+        // both and a range released by a reading (REL ended by an AUTO
+        // coupling switch) left the manual label on screen (device check
+        // 92fb8fa). Manual: the range itself (mode * 8 + range), as the
+        // label shows it ("6V" -> "60V" repaints).
+        let rk = if r.auto { 255 } else { r.mode.wrapping_mul(8).wrapping_add(r.range as u8) };
+        let top = (rk, hold, r.auto_plus, r.alert, self.alt && alert_alternates(hold, r.alert));
+        // Temperature: the status-bar slot shows the range state like the
+        // other functions (the sensor name is the chip above; the deg F second
+        // readout that used to sit here is gone: one global unit, owner).
+        if self.last_top != Some(top) || self.last_label != self.label {
+            self.last_top = Some(top);
+            self.last_label = self.label;
+            let s = range_text(r);
+            if let (Some(l), false) = (self.label, temp) {
+                sf::label(sf::F14, rect(BAR_X, 1, 105, 32), l, STATUS_FG, BAR, 1, 1);
+            } else {
+                range_status(s);
+            }
+            hold_label(hold, r.alert, self.alt);
+        }
+        // Power meter: the badge shares its slot with the AUTO coupling
+        // label (ui::pw `coupling` draws whichever applies).
+        // AUTO coupling (V / A sub-mode 3): "AUTO" in the badge slot left
+        // of the glyph (DC / AC = the part it shows), as the power meter's
+        // former AUTO; a limit verdict takes the slot (OK / HI / LO matter
+        // more; the glyph still says DC / AC). The status bar's AUTO is
+        // the range.
+        let pwr = r.power.filter(|_| self.power);
+        let lk = if r.cpl_auto && lim == crate::meter::V_NONE { 254 } else { lim };
+        if self.last_lim != lk {
+            self.last_lim = lk;
+            if lk == 254 {
+                auto_cpl_label();
+            } else if pwr.is_none() {
+                lim_badge(lim);
+            }
+        }
+        if let Some(pv) = pwr {
+            self.power_row(&pv, lim);
+        }
+        self.acc_update(r, ulps);
+    }
+
+}
+
+/// The "0L" caption's box on the DMM page: the empty cells after the
+/// "0L" of the main readout (CELLS[4]: "0L" ends at x 304), bottom-aligned
+/// on the digits' baseline; left of the limit badge / unit box (x >= 403).
+const OL_WORD: sf::Rect = rect(312, VALUE_BASE as i16 - 22, 86, 22);
+
+/// What "0L" means, in the readout's colour and F14 (the old "Overload"
+/// caption's font): "Overflow" in every function (owner 2026-11-01). Region B (F14: blob in
+/// A2, index in B), not .cold: an OL can start while the fast logger's AD2
+/// stream runs (V / A functions).
+#[inline(never)] // drawn on entering OL only
+fn ol_word(r: sf::Rect, c: Color) {
+    sf::label(sf::F14, r, "Overflow", c, BG, 2, 1);
+}
+
+/// The test current label's box: the aux1 slot's left part (the burden
+/// caption's place in the A functions).
+const OHM_I_RECT: sf::Rect = rect(8, 36, 120, 30);
+/// The capacitance discharge line: the aux1 slot, to the aux2 tag (231).
+const CAP_DIS_RECT: sf::Rect = rect(8, 36, 223, 30);
+
+/// Capacitance, before a ramp range: "Discharging... 0.42 V", or
+/// "Discharging... >1.2 V" while the node sits at the AD1 clamp (`clamp`;
+/// owner 2026-10-31: the orange "Charged cap: discharge first" read as an
+/// order to the user). DIM. `full`: the whole line (the other line was
+/// there), else only the value part.
+#[inline(never)] // .cold (link-native.x): during a discharge only
+pub fn cap_discharge_label(v: f32, clamp: bool, full: bool) {
+    const PRE: &str = "Discharging...";
+    let b = CAP_DIS_RECT;
+    // (The value from a word space after the prefix.)
+    let w = sf::text_width(sf::F14, PRE, 1) + 10;
+    if full {
+        lcd::fill_rect(b.x as u16, b.y as u16, b.w as u16, b.h as u16, BG);
+        sf::label(sf::F14, rect(b.x, b.y, w, b.h), PRE, DIM, BG, 1, 1);
+    }
+    let mut t = [0u8; 16];
+    let mut s = crate::scope_ui::Txt::new("");
+    if clamp {
+        s.push(">1.2");
+    } else {
+        s.push(crate::dmm::format(&mut t, v, 2));
+    }
+    s.push(" V");
+    sf::label(sf::F14, rect(b.x + w, b.y, b.w - w, b.h), s.as_str(), DIM, BG, 1, 1);
+}
+
+/// Capacitance, the hunting hold (dmm.rs `CAP_HOLD_MS`): the ranges went
+/// back and forth without a value (a user's 470 uF with a laptop charger on
+/// the USB host, 2026-11-02). DIM, the discharge line's box.
+#[inline(never)] // during a hold only
+pub fn cap_noise_label() {
+    let b = CAP_DIS_RECT;
+    lcd::fill_rect(b.x as u16, b.y as u16, b.w as u16, b.h as u16, BG);
+    sf::label(sf::F14, b, "Unstable: unplug USB?", DIM, BG, 1, 1);
+}
+
+/// "I 0.90 mA": the test current of `mode` (dmm::test_current): ohm, the
+/// measured short-circuit current of range `range` in the variant `on`
+/// (none on 60 M: the box is cleared); continuity / diode, the source current (measured, continuity negative). Two significant digits, DIM F14 (small: a
+/// property of the function, not a reading).
+#[inline(never)] // .cold (link-native.x): drawn on a function / range / variant change only
+pub(crate) fn test_current_label(mode: u8, range: i8, on: bool) {
+    let Some(i) = crate::dmm::test_current(mode, range, on as u8) else {
+        // No value (60 M): clear the box, a range change from 6 M left the
+        // 6 M label (device check 2f56ff9).
+        let b = OHM_I_RECT;
+        lcd::fill_rect(b.x as u16, b.y as u16, b.w as u16, b.h as u16, BG);
+        return;
+    };
+    // Continuity's is negative (its source drives the other way).
+    let (v, u) = if i.abs() >= 0.2e-3 {
+        (i * 1e3, " mA")
+    } else if i.abs() >= 0.2e-6 {
+        (i * 1e6, " uA")
+    } else {
+        (i * 1e9, " nA")
+    };
+    let mut b = [0u8; 16];
+    // The experimental 600 Mohm says so, in the reading's colour.
+    let exp = crate::dmm::is_ohm600(mode, range);
+    let mut t = crate::scope_ui::Txt::new(if exp { "EXP  I " } else { "I " });
+    t.push(crate::dmm::format(&mut b, v, if v.abs() < 1.0 { 2 } else if v.abs() < 10.0 { 1 } else { 0 }));
+    t.push(u);
+    sf::label(sf::F14, OHM_I_RECT, t.as_str(), if exp { tone::LILAC } else { DIM }, BG, 1, 1);
+}
+
+/// A unit for the 12 px stock font (ASCII, plus our Ω and °: stockfont.rs
+/// F12_GLYPHS): micro -> "u" as the stock.
+pub(crate) fn ascii_unit(u: &str, out: &mut crate::scope_ui::Txt) {
+    for c in u.chars() {
+        match c {
+            '\u{b5}' => out.push("u"),
+            c => {
+                let mut b = [0u8; 4];
+                out.push(c.encode_utf8(&mut b));
+            }
+        }
+    }
+}
+
+/// Meter strip contents of the stock-style combined view (scope_ui::
+/// meter_strip): the reading as on the old strip (value without the extra
+/// digit, OL = "0L"), sub readings (AC+DC parts tagged "AC" / "DC", Hz and
+/// duty, the 4-20 mA percentage, the temperature sensor name), one state
+/// badge by priority A-JACK / LIVE? alternating with HOLD / A-HOLD (`alt`,
+/// `slot_alert`) > HOLD / A-HOLD > A-JACK / V-JACK? / LIVE? (r.alert) >
+/// HV (>= 30 V) > REL / limit
+/// verdict (alternating with `alt`) > range (`range_text`). A CSV
+/// recording shows in the top bar (scope_ui::rec_mark), not here.
+pub fn strip_data(r: &Reading, hold: u8, lim: u8, rel: bool, hv: u8, alt: bool, label: Option<&'static str>) -> crate::scope_ui::StripData {
+    use crate::scope_ui::{StripData, Txt};
+    let mut d = StripData::EMPTY;
+    d.func = match crate::meter::func_of(r) {
+        0 | 2 => "AC V",
+        1 | 3 => "DC V",
+        4..=6 => "AC A",
+        7..=9 => "DC A",
+        10 => "OHM",
+        11 => "CONT",
+        12 => "DIODE",
+        13 => "CAP",
+        14 => "FREQ",
+        16 | 17 => "AC+DC",
+        crate::dmm::pw::FUNC => "POWER",
+        _ => "TEMP",
+    };
+    if r.cpl_auto {
+        // AUTO coupling: the part it shows, marked Auto (6 characters fit
+        // the 62 px badge; V / A is the unit's, as for "AC+DC").
+        d.func = if r.is_ac() { "AutoAC" } else { "AutoDC" };
+    }
+    if crate::dmm::is_ohm600(r.mode, r.range) {
+        // The experimental 600 Mohm says so here too (the DMM page: EXP).
+        d.func = "OhmEXP";
+    }
+    let mut buf = [0u8; 16];
+    let (v, _, _) = fmt7(&mut buf, &r.main, false);
+    d.value = Txt::new(v.trim_ascii());
+    d.dim = r.prov;
+    let mut ub = [0u8; 16];
+    let unit = sf::unit_text(r.main.unit, &mut ub);
+    d.unit = Txt::new(unit);
+    d.unit_letters = !unit.chars().all(|c| sf::SC_DIGITS.glyph(c as u32).is_some());
+    let (aux, lp, bd) = aux_shown(r);
+    let temp = r.mode == 15 && label.is_some();
+    for (i, a) in aux.iter().enumerate() {
+        let mut t = Txt::EMPTY;
+        if temp && i == 1 {
+            t.push(label.unwrap_or(""));
+        } else if let Some(v) = a {
+            if r.parts() {
+                t.push(["AC ", "DC "][i]);
+            } else if bd == Some(i) {
+                t.push("Bd ");
+            } else if lp && i == 1 {
+                // The strip's sub box is 86 px: "4-20mA 50.0%" did not fit
+                // (its "4" was clipped next to the value's unit).
+                t.push("4-20 ");
+            }
+            let mut b = [0u8; 16];
+            t.push(meter::text(&mut b, v));
+            ascii_unit(v.unit, &mut t);
+        }
+        d.sub[i] = t;
+    }
+    // "0L": what it means, in the first free sub row (else the second:
+    // the reading matters more than its sub values then).
+    if r.main.ol {
+        d.sub[if d.sub[0].as_str().is_empty() { 0 } else { 1 }] = Txt::new("Overflow");
+    }
+    let verdict = match lim {
+        meter::V_PASS => Some(("PASS", 0x0400)),
+        meter::V_HI => Some(("HI", 0xf800)),
+        meter::V_LO => Some(("LO", 0xf800)),
+        _ => None,
+    };
+    let alert = r.alert;
+    // A-JACK / LIVE? with HOLD / A-HOLD: alternate (decision 2026-10-22 #5).
+    let hold = if slot_alert(hold, alert, alt) { 0 } else { hold };
+    let (b, c) = match hold {
+        1 => ("HOLD", 0xfaa0),
+        2 => ("A-HOLD", tone::TAB),
+        3 => ("A-HOLD", 0xfaa0),
+        // Wrong-connection alert (sentinel.rs): above HV, below HOLD.
+        _ if alert != crate::sentinel::Alert::None => (alert.strip_badge(), alert.color()),
+        _ if hv >= 1 => ("HV", 0xc9a0),
+        _ if rel && (verdict.is_none() || alt) => ("REL", tone::ACTION),
+        _ if verdict.is_some() => verdict.unwrap_or(("", 0)),
+        _ if temp => ("", tone::TAB),
+        _ => (range_text(r), tone::TAB),
+    };
+    d.badge = b;
+    d.badge_col = c;
+    d.hv = hv >= 2;
+    d
+}
+
+/// Decision 2026-10-22 #5: the safety alerts A-JACK and LIVE? alternate
+/// with HOLD / A-HOLD in the status slot (and the combined-view strip
+/// badge) at the 1 s `alt` cadence, so neither the alert nor the frozen
+/// display is hidden; V-JACK? (a silent hint) stays below HOLD.
+pub fn alert_alternates(hold: u8, alert: crate::sentinel::Alert) -> bool {
+    use crate::sentinel::Alert;
+    hold != 0 && matches!(alert, Alert::AJack | Alert::AProt | Alert::Live | Alert::Overload)
+}
+
+/// The alternating slot shows the alert in this phase (`alt` true).
+pub fn slot_alert(hold: u8, alert: crate::sentinel::Alert, alt: bool) -> bool {
+    alt && alert_alternates(hold, alert)
+}
+
+/// HOLD / RUN slot of the DMM status bar. Manual HOLD keeps the stock F21
+/// "HOLD"; AutoHold is a different face so the two cannot be confused:
+/// "A-HOLD" in TEXT22 (66 px, F21 would need 103), accent blue while it waits
+/// for a stable value, inverted (dark on orange) while it shows a captured
+/// one. Slot 119..190 (after the range label; uptime from 205).
+///
+/// With no HOLD / AutoHold the slot carries the wrong-connection alert
+/// (sentinel.rs) instead of "RUN", in the same TEXT22 face: "A-JACK" white
+/// on red (the HI / LO badge red), "V-JACK?" / "LIVE?" in the stock value
+/// amber on the bar; letter-spaced 1 px, so the alert box runs to x 201
+/// (3 px before the uptime at 205) and the other states clear 190..201.
+/// With HOLD / A-HOLD, A-JACK and LIVE? take the slot every other second
+/// (`slot_alert`); each phase repaints the whole 119..201 box.
+fn hold_label(hold: u8, alert: crate::sentinel::Alert, alt: bool) {
+    use crate::sentinel::Alert;
+    let r = rect(119, 1, 71, 32);
+    if (hold == 0 && alert != Alert::None) || slot_alert(hold, alert, alt) {
+        let (fg, bg) = if alert.red() { (0xFFFF, alert.color()) } else { (alert.color(), BAR) };
+        lcd::fill_rect(119, 1, 83, 4, BAR);
+        lcd::fill_rect(119, 29, 83, 4, BAR);
+        sf::label(sf::TEXT22, rect(119, 5, 83, 24), alert.badge(), fg, bg, 8, 1);
+        return;
+    }
+    lcd::fill_rect(190, 1, 12, 32, BAR);
+    match hold {
+        2 | 3 => {
+            let (fg, bg) = if hold == 3 { (BG, tone::PICK) } else { (tone::LILAC, BAR) };
+            lcd::fill_rect(119, 1, 71, 4, BAR);
+            lcd::fill_rect(119, 29, 71, 4, BAR);
+            sf::label(sf::TEXT22, rect(119, 5, 71, 24), "A-HOLD", fg, bg, 8, 0);
+        }
+        _ => sf::label(sf::F21, r, if hold == 1 { "HOLD" } else { "RUN" }, STATUS_FG, BAR, 8, 0),
+    }
+}
+
+/// FR-06 verdict badge (meter::V_*): a pill between the digits and the
+/// mode glyph, green "OK" (pass), red "HI" / "LO" (fail above / below), none
+/// when no limit applies. 31 px is all the room there is (>= 3 px to the
+/// last digit and to the mode glyph): "PASS" / "FAIL HI" do not fit at a
+/// legible size. The digits keep the value colour.
+/// "AUTO" (AUTO coupling) in the limit badge's slot (`DmmView::reading`).
+#[inline(never)] // .cold (link-native.x): drawn on a change only
+fn auto_cpl_label() {
+    sf::label(sf::F14, rect(403, 72, 31, 17), "AUTO", tone::LILAC, BG, 8, 1);
+}
+
+pub(crate) fn lim_badge(v: u8) {
+    let r = rect(403, 72 + main_dy(), 31, 17);
+    let (t, bg) = match v {
+        crate::meter::V_PASS => ("OK", 0x04A9),
+        crate::meter::V_HI => ("HI", 0xF800),
+        crate::meter::V_LO => ("LO", 0xF800),
+        _ => {
+            lcd::fill_rect(r.x as u16, r.y as u16, r.w as u16, r.h as u16, BG);
+            return;
+        }
+    };
+    sf::rbox(r, 4, bg, BG);
+    sf::glyphs(sf::F14, rect(r.x, r.y + 1, r.w, r.h), t, 0xFFFF, bg, 8, 1);
+}
+
+/// MF range page (stock "Voltage / Current / Resistor Settings"): title bar,
+/// range buttons, DC / AC buttons. Items: (label, set_range argument).
+/// Labels: the stock DM40C set (60000 counts, flash strings 0x08078704..
+/// 0x0807889c hold the 4/5/6 sets per model); opendm40 always uses the DM40C
+/// limits (dmm.rs COUNTS_MODEL).
+pub fn range_items(b: Button) -> &'static [(&'static str, Option<u8>)] {
+    match b {
+        // 60 mV: the DC / AC mV r0 row (Dmm::set_range item 5; the stock
+        // has the row but no item for it).
+        Button::Volt => &[
+            ("60mV", Some(5)), ("600mV", Some(0)), ("6V", Some(1)), ("60V", Some(2)),
+            ("600V", Some(3)), ("1000V", Some(4)), ("AUTO+", Some(255)), ("AUTO", None),
+        ],
+        Button::Amp => &[
+            ("600uA", Some(0)), ("6mA", Some(1)), ("60mA", Some(2)), ("600mA", Some(3)),
+            ("6A", Some(4)), ("10A", Some(5)), ("AUTO+", Some(255)), ("AUTO", None),
+        ],
+        // 60 ohm: the stock-table r0 row (OP1 x10, mohm resolution; dmm.rs
+        // +1 digit notes), also in AUTO unless the 0.28 mA "ON" variant.
+        // 600 Mohm (dmm::OHM600): after AUTO, so the AUTO key's range steps
+        // (the items before AUTO) never reach it; its own row on the page.
+        Button::Ohm => &[
+            ("60\u{3a9}", Some(0)), ("600\u{3a9}", Some(1)), ("6k\u{3a9}", Some(2)), ("60k\u{3a9}", Some(3)),
+            ("600k\u{3a9}", Some(4)), ("6M\u{3a9}", Some(5)), ("60M\u{3a9}", Some(6)), ("AUTO", None),
+            (OHM600_ITEM, Some(7)),
+        ],
+        // Capacitance (owner 2026-10-30): dmm.rs ranges r1..r7 (one 60 nF
+        // range for the stock's 6 / 60 nF rows: dmm::CAP_R_MIN), the mF
+        // ranges in uF as the readout (cap_val).
+        Button::Cap => &[
+            ("60nF", Some(1)), ("600nF", Some(2)), ("6uF", Some(3)), ("60uF", Some(4)),
+            ("600uF", Some(5)), ("6000uF", Some(6)), ("60 000uF", Some(7)), ("AUTO", None),
+        ],
+        _ => &[("AUTO", None)],
+    }
+}
+
+/// The MF page item (`range_items`, `Dmm::set_range` code) of HY3131
+/// `mode` / `range`: V r + 1, mV 5 (60 mV) / 0 (600 mV), A 600 uA .. 10 A
+/// = 0..5, ohm r.
+pub fn range_code(mode: u8, range: u8) -> u8 {
+    match mode {
+        2 | 3 if range == 0 => 5,
+        2 | 3 => 0,
+        0 | 1 => range + 1,
+        4..=9 => (2 - (mode - 4) % 3) * 2 + range,
+        _ => range,
+    }
+}
+
+/// The status bar's label of a manual range, as the stock writes it there
+/// ("%d" + unit of the range's full scale, FUN_0803d0xx; checked on stock
+/// V2.6 in the emulator): the MF page's item text, "6V", "600mV",
+/// "6mA", "6k\u{3a9}" .. None: a function with no range list
+/// (continuity, diode, capacitance, frequency, temperature), where the
+/// stock always shows "AUTO".
+pub fn range_label(mode: u8, range: i8) -> Option<&'static str> {
+    let r = range.max(0) as u8;
+    match mode {
+        10 if range == crate::dmm::OHM600 => Some("600M\u{3a9}"),
+        0..=10 | 13 => {
+            let code = Some(range_code(mode, r));
+            range_items(crate::dmm::button_of(mode)).iter().find(|it| it.1 == code).map(|it| it.0)
+        }
+        _ => None,
+    }
+}
+
+/// Status-bar range text (stock): "AUTO" / "AUTO+" in auto, the range
+/// ("6V", "600mV", "60k\u{3a9}" ..) in manual. The power meter (two
+/// channels, their ranges in its side column) and a range held in a
+/// function with no range list (REL in frequency, SCPI RANG:AUTO OFF) keep
+/// "MANU": "600KHz" does not fit the slot.
+pub fn range_text(r: &Reading) -> &'static str {
+    if r.auto {
+        if r.auto_plus { "AUTO+" } else { "AUTO" }
+    } else if r.power.is_some() {
+        "MANU"
+    } else {
+        range_label(r.mode, r.range).unwrap_or("MANU")
+    }
+}
+
+/// The status bar's range text in the stock F21, left in the stock's 105 px
+/// box (x 4..109) before the HOLD / alert slot (x 119). The stock
+/// letter-spaces it -1; ours closes up only the ranges that need it.
+#[inline(never)] // .cold (link-native.x): drawn on a change only
+fn range_status(s: &str) {
+    let sp = if sf::text_width(sf::F21, s, 0) <= 104 { 0 } else if sf::text_width(sf::F21, s, -1) <= 104 { -1 } else { -2 };
+    sf::label(sf::F21, rect(BAR_X, 1, 105, 32), s, STATUS_FG, BAR, 1, sp);
+}
+
+fn range_rect(i: usize) -> sf::Rect {
+    if i >= 8 {
+        // The Ohm page's 600 Mohm item: the note row (141..177, free on
+        // that page), two columns wide.
+        return rect(8, 141, 228, 36);
+    }
+    rect(8 + (i % 4) as i16 * 117, 50 + (i / 4) as i16 * 46, 112, 40)
+}
+
+/// The 600 Mohm item of the Resistor Settings page (dmm::OHM600), its index
+/// in `range_items(Button::Ohm)`, and the line in place of the test-current
+/// buttons while it is chosen (its source is fixed: `ohm_vars_shown`).
+pub const OHM600_ITEM: &str = "600M\u{3a9} experimental";
+const OHM600_IDX: usize = 8;
+pub const OHM600_NOTE: &str = "100 nA";
+
+/// The Resistor Settings page shows the 0.90 / 0.28 mA buttons: not with
+/// 600 Mohm chosen (`sel`: the page's selected item).
+pub fn ohm_vars_shown(sel: Option<usize>) -> bool {
+    sel != Some(OHM600_IDX)
+}
+
+/// The V / A range page's coupling row: DC, AC, AC+DC, AUTO (= Dmm::sub
+/// 0..3).
+const CPL_NAMES: [&str; 4] = ["DC", "AC", "AC+DC", "AC/DC"];
+
+/// Coupling button `i` (CPL_NAMES): the range grid's columns, row 182.
+fn cpl_rect(i: usize) -> sf::Rect {
+    rect(8 + i as i16 * 117, 182, 112, 38)
+}
+
+/// `note`: a line under the range buttons (UF-21: the V page says AUTO+ is
+/// the recommended auto range, or warns in orange while the mV-first AUTO
+/// is in use), true = warning.
+#[inline(never)] // .cold (link-native.x): the MF page, drawn on a tap
+pub fn range_page(b: Button, sel: Option<usize>, sub: u8, note: Option<(&str, bool)>) {
+    let title = match b {
+        Button::Volt => 9,
+        Button::Amp => 10,
+        Button::Ohm => 11,
+        _ => 12,
+    };
+    lcd::fill_rect(0, 0, lcd::W, 40, BAR);
+    lcd::fill_rect(0, 40, lcd::W, lcd::H - 40, BG);
+    gen_label(title,208,12,tone::MINT,BAR);
+    gen_label(13,240,12,STATUS_FG,BAR);
+    for (i, (name, _)) in range_items(b).iter().enumerate() {
+        let c = if Some(i) == sel { tone::MINT } else { BTN };
+        sf::rbox(range_rect(i), 6, c, BG);
+        // SC_F20 has no omega glyph. Keep the symbol in all ohm rows.
+        let font=if b==Button::Ohm {sf::TEXT22}else{sf::SC_F20};
+        crate::ui::zh::glyphs(font, range_rect(i), name, if c==tone::MINT {BG}else{FG}, c, 8, 0);
+    }
+    if let Some((t, warn)) = note {
+        range_note(t, warn);
+    }
+    if b == Button::Ohm && !ohm_vars_shown(sel) {
+        // 600 Mohm runs its own source: the variant buttons would do nothing,
+        // so its test current under its item instead.
+        crate::ui::zh::glyphs(sf::SC_F20, rect(8, 182, 228, 38), OHM600_NOTE, DIM, BG, 8, 1);
+    } else if b == Button::Ohm {
+        // The stock's second ohm mode (m+8, toggled by a second tap on the
+        // ohm button; "ON" tag on the button): the p8set rows, a lower test
+        // current for in-circuit measurements. `sub` = Dmm::ohm_var here.
+        for (i, name) in OHM_VARS.iter().enumerate() {
+            let c = if i as u8 == sub { tone::PICK } else { BTN };
+            let r = rect([8, 244][i], 182, 228, 38);
+            sf::rbox(r, 6, c, BG);
+            crate::ui::zh::glyphs(sf::SC_F20, r, name, tone::on(c), c, 8, 0);
+        }
+    }
+    if matches!(b, Button::Volt | Button::Amp) {
+        // Stock: DC (8,182), AC (162,182), AC+DC (319,182), 150x38 each;
+        // opendm40 adds the AUTO coupling ("AC/DC": AUTO is the range button
+        // above), so four on the range grid's columns (`cpl_rect`).
+        for (i, name) in CPL_NAMES.iter().enumerate() {
+            let c = if i as u8 == sub { tone::PICK } else { BTN };
+            let r = cpl_rect(i);
+            sf::rbox(r, 6, c, BG);
+            crate::ui::zh::glyphs(sf::SC_F20, r, name, tone::on(c), c, 8, 0);
+        }
+    }
+    ok_and_limits_buttons();
+    if b == Button::Amp && note.is_none() {
+        // Fuse check (doc 4.3): the A page has no note line, so the button
+        // sits there, the middle column (the bottom middle slot is the wave
+        // view's "Wave" in ad2-isr builds).
+        let r = FUSE_BTN;
+        sf::rbox(r, 6, BTN, BG);
+        crate::ui::zh::glyphs(sf::SC_F20, r, "Fuse check", STATUS_FG, BTN, 8, 0);
+    }
+}
+
+/// "Inrush" on the Current Settings page (the inrush capture, app_inrush.rs;
+/// builds with the AD2 stream ISR only): the note row, right column (the
+/// AC+DC column of the stock grid), beside Fuse check.
+pub const INRUSH_BTN: sf::Rect = rect(319, 141, 150, 36);
+
+pub fn inrush_button() {
+    sf::rbox(INRUSH_BTN, 6, BTN, BG);
+    crate::ui::zh::glyphs(sf::SC_F20, INRUSH_BTN, "Inrush", STATUS_FG, BTN, 8, 0);
+}
+
+/// The Inrush button was hit (the gaps to its neighbours split as theirs).
+pub fn inrush_hit(x: u16, y: u16) -> bool {
+    let (x, y) = (x as i16, y as i16);
+    (139..180).contains(&y) && (316..472).contains(&x)
+}
+
+/// The fuse-check dialog (dialog::fuse_check) of `stage` (0 instructions, 1 measuring, 2 the
+/// verdict `res`); `buf` holds the formatted resistance.
+pub fn fuse_screen(stage: u8, res: crate::sentinel::FuseRes, buf: &mut [u8; 32]) {
+    use crate::sentinel::FuseRes as F;
+    let ohm = match res {
+        F::Ok(r) | F::Odd(r) => {
+            let mut t = [0u8; 16];
+            let v = crate::dmm::format(&mut t, r, if r < 100.0 { 2 } else { 1 });
+            let mut n = 0;
+            for part in [v, " \u{3a9}, expect ~48"] {
+                let k = part.len().min(buf.len() - n);
+                buf[n..n + k].copy_from_slice(&part.as_bytes()[..k]);
+                n += k;
+            }
+            core::str::from_utf8(&buf[..n]).unwrap_or("")
+        }
+        _ => "",
+    };
+    match (stage, res) {
+        (0, _) => crate::dialog::fuse_check("Fuse check", crate::dialog::TITLE_BG, "Lead from V/ohm jack to A", "nothing else connected", Some("Cancel"), Some("Start")),
+        (1, _) | (_, F::Busy | F::Idle) => crate::dialog::fuse_check("Fuse check", crate::dialog::TITLE_BG, "Measuring ...", "expect ~48 \u{3a9}", Some("Cancel"), None),
+        (_, F::Ok(_)) => crate::dialog::fuse_check("Fuse OK", crate::dialog::FUSE_OK_BG, ohm, "A input path intact", Some("Again"), Some("OK")),
+        (_, F::Open) => crate::dialog::fuse_check("Fuse open", crate::dialog::FUSE_BAD_BG, "OL: no path from V to A", "Replace: 10 A ceramic fuse", Some("Again"), Some("OK")),
+        (_, F::Odd(_)) => crate::dialog::fuse_check("Check leads", crate::dialog::FUSE_ODD_BG, ohm, "One lead V/ohm to A only", Some("Again"), Some("OK")),
+        (_, F::NoReading) => crate::dialog::fuse_check("Check leads", crate::dialog::FUSE_ODD_BG, "No ohm reading", "One lead V/ohm to A only", Some("Again"), Some("OK")),
+    }
+}
+
+/// Range page note line (`range_page`): rows 142..177, under the second
+/// button row (ends 136), above the DC / AC buttons (182); spacing 1 (TEXT22
+/// glyphs touch at spacing 0).
+pub fn range_note(t: &str, warn: bool) {
+    crate::ui::zh::glyphs(sf::SC_F20, rect(8, 142, 464, 36), t, if warn { VALUE } else { DIM }, BG, 8, 1);
+}
+
+/// The bottom row of the MF range / temperature pages (owner 2026-10-30:
+/// Record one tap from MF, not under Hold & Limits): four buttons on the
+/// range grid's columns, `bottom_rect(0..3)` = Limits (View::Limits),
+/// Record (View::Record), Wave (V / A in ad2-isr builds, else empty), OK.
+/// "Limits", as on Power Settings: "Hold/Limits" (120 px) is wider than a
+/// column (112).
+pub fn bottom_rect(col: usize) -> sf::Rect {
+    rect(8 + col as i16 * 117, 240, 112, 38)
+}
+
+/// Bottom-row column under x (the 5 px gaps split between the buttons), or
+/// None off the row (y 240..278).
+fn bottom_col(x: u16, y: u16) -> Option<usize> {
+    let (x, y) = (x as i16, y as i16);
+    if !(240..278).contains(&y) {
+        return None;
+    }
+    Some(((x.max(8) - 8 + 2) / 117).min(3) as usize)
+}
+
+/// Limits, Record and OK of the bottom row (`bottom_rect`); region B, as
+/// `record_button`.
+#[inline(never)]
+fn ok_and_limits_buttons() {
+    for (c, t) in [(0, "Limits"), (3, "OK")] {
+        let r = bottom_rect(c);
+        sf::rbox(r, 6, BTN, BG);
+        crate::ui::zh::glyphs(sf::SC_F20, r, t, STATUS_FG, BTN, 8, 0);
+    }
+    record_button(bottom_rect(1), false);
+}
+
+/// A CSV recording or a fast-log session runs (`record_button` red, as the
+/// Record page's Stop). Set by the app with the page draw (`set_rec_on`).
+static REC_ON: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+pub fn set_rec_on(on: bool) {
+    REC_ON.store(on, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// "Record" (opens View::Record) on the range, temperature and Power
+/// Settings pages: red while recording (`set_rec_on`), `pressed` the
+/// pressed colour. Region B (not inlined into the .cold page draws).
+#[inline(never)]
+pub fn record_button(r: sf::Rect, pressed: bool) {
+    let c = if pressed {
+        K_SEL
+    } else if REC_ON.load(core::sync::atomic::Ordering::Relaxed) {
+        REC_CSV
+    } else {
+        BTN
+    };
+    sf::rbox(r, 6, c, BG);
+    crate::ui::zh::glyphs(sf::SC_F20, r, "Record", STATUS_FG, c, 8, 0);
+}
+
+/// "Wave" on the V / A range pages (the DMM wave view, app_wave.rs; builds
+/// with the AD2 stream ISR only): the bottom row's third column, between
+/// Record and OK.
+pub const WAVE_BTN: sf::Rect = rect(242, 240, 112, 38);
+
+/// "Fuse check" on the Current Settings page (`range_page`): rows 141..177
+/// between the range buttons (to 136) and DC / AC / AC+DC (from 182).
+pub const FUSE_BTN: sf::Rect = rect(162, 141, 150, 36);
+
+pub fn wave_button() {
+    sf::rbox(WAVE_BTN, 6, BTN, BG);
+    crate::ui::zh::glyphs(sf::SC_F20, WAVE_BTN, "Wave", STATUS_FG, BTN, 8, 0);
+}
+
+/// The Wave button was hit (the gaps to its neighbours split as theirs).
+pub fn wave_hit(x: u16, y: u16) -> bool {
+    bottom_col(x, y) == Some(2)
+}
+
+/// Ohm variant buttons of the Resistor Settings page (Dmm::ohm_var 0 / 1).
+/// Labelled with the variant's short-circuit test current on the 600 ohm
+/// range (dmm::OHM_ISC r1, measured); "ON" = the button's stock tag.
+pub const OHM_VARS: [&str; 2] = ["0.90 mA", "0.28 mA ON"];
+
+/// `range_press` targets besides the range items (0..): RP_ERR + the Err
+/// code of `range_hit`, the Wave and Inrush buttons.
+pub const RP_ERR: u8 = 100;
+pub const RP_WAVE: u8 = 120;
+pub const RP_INRUSH: u8 = 121;
+
+/// Pressed feedback on the MF range page (ui-review #11): button `t` (a
+/// range item index, RP_*) drawn pressed (`on`: the list rows' pressed
+/// colour) or as `range_page` draws it (`sel` / `sub` as there).
+#[inline(never)] // .cold (link-native.x): per touch on the MF page
+pub fn range_press(b: Button, t: u8, sel: Option<usize>, sub: u8, on: bool) {
+    let Some((r, item)) = range_press_item(b, t, sel, sub) else { return };
+    let Some((name, selected)) = item else { return record_button(r, on) };
+    let c = if on { K_SEL } else if selected {if t<RP_ERR {tone::MINT}else{tone::PICK}} else { BTN };
+    sf::rbox(r, 6, c, BG);
+    let font=if t<RP_ERR && b==Button::Ohm {sf::TEXT22}else{sf::SC_F20};
+    crate::ui::zh::glyphs(font, r, name, if c==tone::MINT {BG}else{tone::on(c)}, c, 8, 0);
+}
+
+/// The box `range_press` draws for `t` (the press feedback's strip box).
+pub fn range_press_rect(b: Button, t: u8, sel: Option<usize>, sub: u8) -> Option<sf::Rect> {
+    range_press_item(b, t, sel, sub).map(|i| i.0)
+}
+
+/// Range page item `t` (`range_press`): its box and (name, selected), or
+/// None for the Record button.
+fn range_press_item(b: Button, t: u8, sel: Option<usize>, sub: u8) -> Option<(sf::Rect, Option<(&'static str, bool)>)> {
+    let items = range_items(b);
+    let (r, name, selected) = match t {
+        RP_WAVE => (WAVE_BTN, "Wave", false),
+        RP_INRUSH => (INRUSH_BTN, "Inrush", false),
+        i if (i as usize) < items.len() => (range_rect(i as usize), items[i as usize].0, sel == Some(i as usize)),
+        RP_ERR.. => match (t - RP_ERR, b) {
+            (k @ 0..=1, Button::Ohm) => (rect([8, 244][k as usize], 182, 228, 38), OHM_VARS[k as usize], k == sub),
+            (k @ (0 | 1 | 3 | 6), Button::Volt | Button::Amp) => {
+                let i = match k {
+                    3 => 2,
+                    6 => 3,
+                    k => k,
+                };
+                (cpl_rect(i as usize), CPL_NAMES[i as usize], i == sub)
+            }
+            (2, _) => (bottom_rect(3), "OK", false),
+            (4, _) => (bottom_rect(0), "Limits", false),
+            (7, _) => return Some((bottom_rect(1), None)),
+            (5, Button::Amp) => (FUSE_BTN, "Fuse check", false),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    Some((r, Some((name, selected))))
+}
+
+/// Range page touch: Ok(item index) / Err(0 DC, 1 AC, 3 AC+DC, 2 OK, 4
+/// Limits, 7 Record, 5 Fuse check (A only)); ohm: Err(0 / 1) = the OHM_VARS
+/// buttons, while `ohm_vars_shown(sel)`.
+pub fn range_hit(b: Button, sel: Option<usize>, x: u16, y: u16) -> Option<Result<usize, u8>> {
+    let (x, y) = (x as i16, y as i16);
+    for i in 0..range_items(b).len() {
+        let r = range_rect(i);
+        // 2 px (x) / 3 px (y) of slop: the 5 / 6 px gaps split between buttons.
+        if x >= r.x - 2 && x < r.x + r.w + 2 && y >= r.y - 3 && y < r.y + r.h + 3 {
+            return Some(Ok(i));
+        }
+    }
+    if (179..223).contains(&y) && b == Button::Ohm && ohm_vars_shown(sel) {
+        return Some(Err(if x < 240 { 0 } else { 1 }));
+    }
+    if (179..223).contains(&y) && matches!(b, Button::Volt | Button::Amp) {
+        // Coupling row (cpl_rect): DC / AC / AC+DC / AUTO -> Err 0 / 1 / 3 /
+        // 6 (Err 2 is OK), the 5 px gaps split between the buttons.
+        let i = ((x.max(8) - 8 + 2) / 117).min(3);
+        return Some(Err([0, 1, 3, 6][i as usize]));
+    }
+    match bottom_col(x as u16, y as u16) {
+        Some(0) => return Some(Err(4)),
+        Some(1) => return Some(Err(7)),
+        Some(3) => return Some(Err(2)),
+        _ => {}
+    }
+    if (139..180).contains(&y) && (160..315).contains(&x) && b == Button::Amp {
+        return Some(Err(5));
+    }
+    None
+}
+
+/// Temperature sensor names on screen (dmm.rs T_NAMES order).
+pub const T_LABELS: [&str; 7] = ["TC K", "PT100", "PT1000", "NTC10k B3950", "NTC10k B3435", "NTC100k B3950", "NTC user"];
+/// Sensor buttons of the temperature page (dmm.rs T_NAMES order).
+const T_KEYS: [&str; 7] = ["TC K", "PT100", "PT1000", "10k 3950", "10k 3435", "100k 3950", "NTC user"];
+
+/// Temperature page (MF on the temperature function), redesigned 2026-10-21
+/// (owner: the "Offset 0" key was unclear, the offset slider unintuitive,
+/// "NTC user" unexplained, the buttons "fuzzy" = hit boxes exactly the drawn
+/// boxes, so a touch in the 5..6 px gaps did nothing):
+///   rows 50 / 96   sensors (range-page grid), slot 7 = the global deg C /
+///                  deg F unit (the Settings > Multimeter row; a shortcut here)
+///   row 144..180   "Offset"  [ - ]  value  [ + ]  (settings-stepper look;
+///                  0.1 C steps; a tap on the value opens the signed keypad)
+///   row 186..222   NTC user only: R25 and Beta fields (tap = keypad)
+///   row 240..278   Limits, Record, OK (`bottom_rect`);  282..316 the
+///                  info line.
+/// Every hit box reaches 3 px into the gaps around its button.
+#[derive(Clone, Copy)]
+pub struct TempPage<'a> {
+    pub sensor: u8,
+    /// Offset of the sensor, C.
+    pub offs: f32,
+    pub unit_f: bool,
+    /// NTC user parameters (ohm, K).
+    pub r25: f32,
+    pub beta: f32,
+    pub info: &'a str,
+}
+
+/// Temperature page hit codes besides the sensors 0..6.
+pub const TK_UNIT: u8 = 7;
+pub const TK_MINUS: u8 = 8;
+pub const TK_PLUS: u8 = 9;
+pub const TK_OFFS: u8 = 10;
+pub const TK_R25: u8 = 11;
+pub const TK_BETA: u8 = 12;
+pub const TK_RECORD: u8 = 253;
+pub const TK_LIMITS: u8 = 254;
+pub const TK_OK: u8 = 255;
+
+const T_ROW_Y: i16 = 144;
+const T_NTC_Y: i16 = 186;
+const T_ROW_H: i16 = 36;
+
+/// Button rectangle of a temperature-page code (None: not on this page).
+pub fn temp_rect(sensor: u8, code: u8) -> Option<sf::Rect> {
+    Some(match code {
+        0..=7 => range_rect(code as usize),
+        TK_MINUS => rect(132, T_ROW_Y, 72, T_ROW_H),
+        TK_OFFS => rect(210, T_ROW_Y, 186, T_ROW_H),
+        TK_PLUS => rect(402, T_ROW_Y, 70, T_ROW_H),
+        TK_R25 if sensor == 6 => rect(8, T_NTC_Y, 228, T_ROW_H),
+        TK_BETA if sensor == 6 => rect(244, T_NTC_Y, 228, T_ROW_H),
+        TK_LIMITS => bottom_rect(0),
+        TK_RECORD => bottom_rect(1),
+        TK_OK => bottom_rect(3),
+        _ => return None,
+    })
+}
+
+const T_CODES: [u8; 16] = [0, 1, 2, 3, 4, 5, 6, TK_UNIT, TK_MINUS, TK_OFFS, TK_PLUS, TK_R25, TK_BETA, TK_LIMITS, TK_RECORD, TK_OK];
+
+/// Offset text "+7.3 ℃".
+fn temp_offs_text<'a>(b: &'a mut [u8; 24], offs: f32) -> &'a str {
+    let mut t = [0u8; 16];
+    let v = crate::dmm::format(&mut t, offs, 1);
+    join(b, &[if offs > 0.0 { "+" } else { "" }, v, " \u{2103}"])
+}
+
+/// One temperature-page button, normal or pressed (stock pressed colour,
+/// ui-review #11: feedback from touch-down).
+pub fn temp_key(p: &TempPage, code: u8, pressed: bool) {
+    let Some(r) = temp_rect(p.sensor, code) else { return };
+    if code == TK_RECORD {
+        return record_button(r, pressed);
+    }
+    let sel = code < 7 && code == p.sensor;
+    let c = if pressed { K_SEL } else if sel { tone::PICK } else { BTN };
+    let mut b = [0u8; 24];
+    let mut t = [0u8; 16];
+    let txt: &str = match code {
+        0..=6 => T_KEYS[code as usize],
+        TK_UNIT => if p.unit_f { "Unit: \u{2109}" } else { "Unit: \u{2103}" },
+        TK_MINUS => "-",
+        TK_PLUS => "+",
+        TK_OFFS => temp_offs_text(&mut b, p.offs),
+        TK_R25 => {
+            let k = p.r25 / 1000.0;
+            let v = crate::dmm::format(&mut t, k, if k < 10.0 { 2 } else if k < 100.0 { 1 } else { 0 });
+            join(&mut b, &["R25  ", v, " k\u{3a9}"])
+        }
+        TK_BETA => {
+            let v = crate::dmm::format(&mut t, p.beta, 0);
+            join(&mut b, &["Beta  ", v, " K"])
+        }
+        TK_LIMITS => "Limits",
+        _ => "OK",
+    };
+    if code == TK_OFFS {
+        // The value field: darker than the keys, the value in orange.
+        let c = if pressed { K_SEL } else { BAR };
+        sf::rbox(r, 6, c, BG);
+        crate::ui::zh::glyphs(sf::TEXT22, r, txt, tone::LILAC, c, 8, 0);
+    } else {
+        sf::rbox(r, 6, c, BG);
+        crate::ui::zh::glyphs(sf::TEXT22, r, txt, tone::on(c), c, 8, 0);
+    }
+}
+
+pub fn temp_page(p: &TempPage) {
+    lcd::fill_rect(0, 0, lcd::W, 40, BAR);
+    lcd::fill_rect(0, 40, lcd::W, lcd::H - 40, BG);
+    crate::ui::zh::glyphs(sf::TEXT22, rect(0, 0, 480, 40), "Temperature Settings", STATUS_FG, BAR, 8, 0);
+    crate::ui::zh::glyphs(sf::TEXT22, rect(8, T_ROW_Y, 118, T_ROW_H), "Offset", STATUS_FG, BG, 1, 0);
+    for code in T_CODES {
+        temp_key(p, code, false);
+    }
+    if p.sensor != 6 {
+        // The NTC row's place: how to enter the offset exactly.
+        let hint = if p.sensor == 0 { "Tap the value to type it (TC: on the CJ)" } else { "Tap the value to type it" };
+        crate::ui::zh::glyphs(sf::TEXT22, rect(8, T_NTC_Y, 464, T_ROW_H), hint, DIM, BG, 8, 0);
+    }
+    crate::ui::zh::glyphs(sf::TEXT22, T_INFO, p.info, STATUS_FG, BG, 1, 0);
+}
+
+/// The temperature page's info line (cold junction / sensor current).
+const T_INFO: sf::Rect = rect(8, 282, 464, 34);
+
+/// The info line again, while the page is shown (App::temp_info_tick: the
+/// cold junction changes with each thermocouple reading and the offset).
+pub fn temp_info(info: &str) {
+    lcd::fill_rect(T_INFO.x as u16, T_INFO.y as u16, T_INFO.w as u16, T_INFO.h as u16, BG);
+    crate::ui::zh::glyphs(sf::TEXT22, T_INFO, info, STATUS_FG, BG, 1, 0);
+}
+
+/// Temperature page touch: a T_CODES code (3 px of slop into the gaps:
+/// the gaps are >= 6 px, so the halves split between neighbours).
+pub fn temp_hit(sensor: u8, x: u16, y: u16) -> Option<u8> {
+    let (x, y) = (x as i16, y as i16);
+    for s in [0i16, 3] {
+        for code in T_CODES {
+            if let Some(r) = temp_rect(sensor, code) {
+                if x >= r.x - s && x < r.x + r.w + s && y >= r.y - s && y < r.y + r.h + s {
+                    return Some(code);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Touch rows of the history boxes (drawn 153..171): the dead rows between
+/// the value's target (..150) and the MIN/MAX column (175..) join them
+/// (issue #136: 19 px was the smallest DMM target).
+pub const HIST_HIT: core::ops::Range<u16> = 151..175;
+
+/// History boxes (stock (5+95i,153,88,19)): values with units, newest orange.
+pub fn history(items: &[(f32, u8, &'static str); 5], n: usize, newest: usize) {
+    for i in 0..5 {
+        let r = rect(5 + 95 * i as i16, 153, 88, 19);
+        sf::rbox(r, 3, BAR, BG);
+        if i < n {
+            let mut b = [0u8; 32];
+            let (v, d, u) = items[i];
+            let t = num_unit(&mut b, v, d, u);
+            sf::glyphs(sf::HIST, r, t, if i == newest { tone::LILAC } else { STATUS_FG }, BAR, 8, 0);
+        }
+    }
+}
+
+/// High-voltage lightning (>= 100 V in V modes), from state `old` to
+/// `new`: 0 none, 1 the stock one (0,80,40,64), 2 half size in the aux
+/// row (HV_SMALL: the extra-digit layout's cells cover the stock box from
+/// x 8). `slot`: the main readout has that layout now (the stock box's
+/// right part is its sign cell then, not cleared here).
+pub fn hv_warning(old: u8, new: u8, slot: bool) {
+    const C: Color = 0xC9A0;
+    if old == 2 && new != 2 {
+        let r = HV_SMALL;
+        lcd::fill_rect(r.x as u16, r.y as u16, r.w as u16, r.h as u16, BG);
+    }
+    if old == 1 && new != 1 && slot {
+        lcd::fill_rect(0, 80, XT_X as u16, 64, BG);
+    } else if new == 1 || old == 1 {
+        sf::label(sf::LIGHTNING, rect(0, 80, 40, 64), if new == 1 { " " } else { "" }, C, BG, 8, 0);
+    }
+    if new == 2 {
+        let r = HV_SMALL;
+        // Ink rows 37..65: 3 px inside the aux row, 3 px above the digits (69).
+        sf::label_half(sf::LIGHTNING, r, ' ', r.y + r.h, C, BG);
+    }
+}
+
+/// What the status block at the right of every instrument bar shows.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Status {
+    pub uptime_s: u32,
+    pub bt: bool,
+    /// A USB host configured the meter (USBTMC + USB disk usable): USB symbol.
+    pub usb: bool,
+    /// Battery level as shown (`Power::shown_bars`: blinks while charging).
+    /// `charging`: on a charger (charging or charged), the battery green.
+    pub bars: u8,
+    pub charging: bool,
+    /// Under a low-battery level (`lowbat.rs`), not on a charger.
+    pub bat_low: bool,
+    pub locked: bool,
+    /// MIN/MAX recording session on (the DMM statistics, FR-02).
+    pub rec: bool,
+    /// CSV recording to the disk running (csvlog.rs).
+    pub csv: bool,
+    /// The REC dot's blink phase (scope_ui::rec_blink): true = hidden.
+    pub rec_dim: bool,
+    /// Index of the shown view in View::CYCLE (page dots), 255 = none.
+    pub page: u8,
+}
+
+fn hms(t: &mut [u8; 8], s: u32) -> &str {
+    let (h, m, sec) = (s / 3600 % 100, s / 60 % 60, s % 60);
+    for (i, v) in [h, m, sec].iter().enumerate() {
+        t[i * 3] = b'0' + (v / 10) as u8;
+        t[i * 3 + 1] = b'0' + (v % 10) as u8;
+        if i < 2 {
+            t[i * 3 + 2] = b':';
+        }
+    }
+    core::str::from_utf8(&t[..]).unwrap_or("")
+}
+
+fn battery_glyph(b: &mut [u8; 4], bars: u8) -> &str {
+    char::from_u32(0x22 + bars.min(5) as u32).unwrap_or('"').encode_utf8(b)
+}
+
+/// The USB symbol (SAVE_BT 0x22, tools/mkusbglyph.py) between the BT
+/// symbol and the battery while a USB host has the meter configured (not
+/// for a charger: no enumeration).
+fn usb_glyph(st: &Status) -> &'static str {
+    if st.usb { "\u{22}" } else { "" }
+}
+
+/// CSV recording mark colour (the REC dot, scope_ui::rec_mark): red. The
+/// MIN/MAX session alone shows REC in the value orange (as "REC hh:mm:ss"
+/// in the DMM chart column).
+pub const REC_CSV: Color = 0xF800;
+
+/// The REC mark of the DMM / generator status bars (CSV recording): a red
+/// dot blinking with scope_ui::rec_blink and "REC" in the bar's text
+/// colour, as the scope top bar's (scope_ui::rec_mark), between the lock
+/// (box 327..350; 8 px left of the stock place to make room for the dot)
+/// and the BT icon (390..), "REC" where it was; `y` = the row of the label box
+/// (caps 2 rows below, the dot centred on them).
+const REC_DOT: sf::Rect = rect(354, 3, 7, 7);
+const WD_REC_Y: i16 = 190;
+
+fn rec_dot_at(y: i16) -> sf::Rect {
+    rect(if y==WD_REC_Y {108}else{REC_DOT.x}, y + REC_DOT.y, REC_DOT.w, REC_DOT.h)
+}
+
+fn status_rec(st: &Status, bg: Color, y: i16) {
+    let dot=rec_dot_at(y);
+    crate::scope_ui::rec_dot(dot, bg, st.csv && !st.rec_dim);
+    sf::label(sf::F14, rect(dot.x+10, y, 20, 15), if st.csv { "REC" } else { "" }, STATUS_FG, bg, 8, 1);
+}
+
+/// The REC dot's blink step (App::tick on a `rec_blink` change): only the
+/// dot's box of the DMM page's (`gen` false) or the generator bar.
+pub fn status_rec_blink(st: &Status, gen: bool) {
+    let (bg, y) = if gen { (G_BAR, 11) } else { (BAR, 10) };
+    crate::scope_ui::rec_dot(rec_dot_at(y), bg, st.csv && !st.rec_dim);
+}
+
+/// The status bars' battery: green on a charger, red when low (lowbat.rs).
+fn battery_color(st: &Status) -> Color {
+    if st.charging {
+        0x04A9
+    } else if st.bat_low {
+        0xF800
+    } else {
+        STATUS_FG
+    }
+}
+
+/// Right part of the DMM page status bar (34 px, stock positions): uptime,
+/// REC (CSV recording; the MIN/MAX session has its own line in the chart
+/// column), lock, BT link, USB host, battery.
+pub fn status_right(st: &Status) {
+    let mut t = [0u8; 8];
+    sf::label(sf::F21, rect(205, 5, 112, 24), hms(&mut t, st.uptime_s), STATUS_FG, BAR, 1, -1);
+    live_icons(st);
+}
+
+pub fn live_icons(st:&Status) {
+    status_rec(st, BAR, 10);
+    sf::label(sf::LOCK,rect(327,7,24,20),if st.locked {"\u{20}"}else{"\u{21}"},STATUS_FG,BAR,8,0);
+    connection_icons(st,390);
+}
+
+pub fn wd_icons(st:&Status){
+    // The launcher is inaccessible while locked. Re-use its slot, keeping
+    // the radio, USB, battery and both horns separate.
+    if st.locked {sf::label(sf::LOCK,rect(5,2,34,32),"\u{20}",STATUS_FG,BG,8,0);}
+    connection_icons(st,294);
+    wd_rec(st);
+}
+pub fn wd_rec(st:&Status){
+    // Between GEN and the live input alert, clear of the portrait.
+    status_rec(st,BG,WD_REC_Y);
+}
+pub fn wd_gen(on:bool){
+    // Reserved row below the scale. Keep clear of all three statistics,
+    // the trend, and the live alert on the other end of the row.
+    sf::label(sf::F14,rect(12,190,58,15),if on {"GEN"}else{""},0x87bb,BG,8,0);
+}
+
+#[inline(never)]
+fn connection_icons(st:&Status,bt_x:i16){
+    sf::label(sf::SAVE_BT, rect(bt_x, 0, 16, 32), if st.bt { "\u{21}" } else { "" }, STATUS_FG, BAR, 1, 0);
+    let mut b=[0u8;4];
+    let bc=battery_color(st);
+    sf::label(sf::SAVE_BT, rect(412, 0, 16, 32), usb_glyph(st), STATUS_FG, BAR, 1, 0);
+    sf::label(sf::BATTERY, rect(435, 9, 40, 16), battery_glyph(&mut b, st.bars), bc, BAR, 8, 0);
+}
+
+/// Strip chart (stock frame (80,176,321,97)) with labels, rate button and
+/// MAX / REL / MIN. `pts` are display values, oldest first.
+pub const CHART_X: u16 = 80;
+/// Trend chart timebases: one point per `rate` x 10 ms, 16 points (px) a
+/// division, so `rate` x 160 ms/div. The stock has 1 / 2 / 4 (160 / 320 /
+/// 640 ms/div, default 320); 8 and 16 (1.28 / 2.56 s/div) are opendm40's.
+/// The point ring (App::chart, CHART_W points) is the same at every rate.
+pub const TREND_RATES: [u8; 5] = [1, 2, 4, 8, 16];
+pub const TREND_DEFAULT: u8 = 2;
+
+/// The timebase after `rate` (a tap on the chart's left column).
+pub fn trend_next(rate: u8) -> u8 {
+    let i = TREND_RATES.iter().position(|&r| r == rate).map_or(0, |i| (i + 1) % TREND_RATES.len());
+    TREND_RATES[i]
+}
+
+/// Settings code of a timebase (0 = the default, older records), and back.
+pub fn trend_code(rate: u8) -> u32 {
+    if rate == TREND_DEFAULT { 0 } else { TREND_RATES.iter().position(|&r| r == rate).map_or(0, |i| i as u32 + 1) }
+}
+
+pub fn trend_of_code(c: u32) -> u8 {
+    match c {
+        1..=5 => TREND_RATES[c as usize - 1],
+        _ => TREND_DEFAULT,
+    }
+}
+pub const CHART_W: u16 = 321;
+const CHART_Y: u16 = 176;
+const CHART_H: u16 = 97;
+/// The power meter's parts layout (`pw_parts`): the chart from y 192, 81
+/// rows (the lower row moved PARTS_ROW_DY down).
+const PARTS_CHART_Y: u16 = 192;
+const PARTS_CHART_H: u16 = 81;
+
+/// Chart geometry: (frame top, rows, the left axis labels' line tops, the
+/// timebase chip's and the rate chip's tops).
+struct ChartGeom {
+    y: u16,
+    h: u16,
+    axis: [i16; 3],
+    tb: i16,
+    rate: i16,
+}
+
+fn chart_geom() -> ChartGeom {
+    if wd_power() {
+        // Both frames end on row 256. Retain three axis labels and
+        // both time controls even below the AC+DC component readouts.
+        if pw_parts() {
+            ChartGeom { y: 192, h: 65, axis: [190, 218, 246], tb: 204, rate: 232 }
+        } else {
+            ChartGeom { y: 176, h: 81, axis: [176, 210, 244], tb: 191, rate: 226 }
+        }
+    } else if pw_parts() {
+        ChartGeom { y: PARTS_CHART_Y, h: PARTS_CHART_H, axis: [192, 227, 262], tb: 208, rate: 243 }
+    } else {
+        ChartGeom { y: CHART_Y, h: CHART_H, axis: AXIS_Y, tb: 192, rate: RATE_CHIP_Y }
+    }
+}
+
+/// The chart's left column (the timebase tap; App): the frame's rows.
+pub fn chart_rows() -> core::ops::Range<u16> {
+    let g = chart_geom();
+    g.y..if wd_power() {258} else {280}
+}
+
+/// "value unit" of the chart axis labels and the history boxes; a value
+/// that rounds to zero at `dec` is +0 (no "-0.000mW", pw::no_neg_zero).
+fn num_unit<'a>(b: &'a mut [u8; 32], v: f32, dec: u8, unit: &str) -> &'a str {
+    let mut t = [0u8; 16];
+    let s = crate::dmm::format(&mut t, crate::dmm::pw::no_neg_zero(v, dec), dec);
+    let mut u = [0u8; 16];
+    let u = sf::unit_text(unit, &mut u);
+    let n = s.len().min(16);
+    b[..n].copy_from_slice(&s.as_bytes()[..n]);
+    let k = u.len().min(32 - n);
+    b[n..n + k].copy_from_slice(&u.as_bytes()[..k]);
+    core::str::from_utf8(&b[..n + k]).unwrap_or("")
+}
+
+/// What the chart last drew besides the trace, to skip unchanged labels.
+/// The side rows are keyed by their value rounded to the shown digits, so a
+/// running AVG repaints only when a shown digit changes.
+pub struct ChartCache {
+    scale: Option<(u32, u32, u8, &'static str)>,
+    side: Option<(u8, &'static str)>,
+    rows: [i64; 5],
+    time: Option<(u32, bool)>,
+    rate: u8,
+    rchip: Option<(u8, u32, bool)>,
+    /// Trace rows (first, last) each column shows, NO_SPAN = none; only
+    /// valid with `drawn` (else every column is drawn in full). A new point
+    /// rewrites just the columns whose span changed, and in them only the
+    /// rows of the old and the new span (one window per column).
+    cols: [(u8, u8); CHART_W as usize],
+    drawn: bool,
+    /// Show the Wave chip (App: V / A, DC or AC) / it is drawn.
+    pub wave: bool,
+    wave_on: bool,
+}
+
+/// Column without trace (first > last).
+const NO_SPAN: (u8, u8) = (u8::MAX, 0);
+
+/// DMM reading-rate chip under the chart's timebase chip (owner request):
+/// the FR-05 rate setting (`rate` = dmm::Rate as u8) and the measured
+/// readings/s (`period_ms` = Dmm::reading_period_ms, 0 = not measured yet).
+/// `applies` = Dmm::rate_applies: otherwise grey "n/a" + the measured rate.
+/// Tap (`rate_chip_hit`) = next rate.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct RateChip {
+    pub rate: u8,
+    pub period_ms: u32,
+    pub applies: bool,
+}
+
+impl RateChip {
+    /// What the chip shows (rate, rounded readings/s, applies): the cache
+    /// key, so the EMA period's millisecond jitter does not repaint it.
+    fn shown(&self) -> (u8, u32, bool) {
+        let p = self.period_ms;
+        let r10 = if p == 0 { 0 } else { (10_000 + p / 2) / p };
+        (self.rate, if r10 >= 100 { (r10 + 5) / 10 * 10 } else { r10 }, self.applies)
+    }
+}
+
+/// Rate chip rows (between the middle and the bottom axis labels, x 4..76
+/// as the timebase chip).
+const RATE_CHIP_Y: i16 = 236;
+const RATE_CHIP_H: i16 = 17;
+fn chart_chip_h() -> i16 {
+    if wd_power() && pw_parts() {14} else {RATE_CHIP_H}
+}
+
+/// A tap on the DMM page's rate chip (3 px of slop above and below).
+pub fn rate_chip_hit(x: u16, y: u16) -> bool {
+    let y = y as i16;
+    let r = chart_geom().rate;
+    x < CHART_X && y >= r - 3 && y < r + chart_chip_h() + 3
+}
+
+/// A tap on the DMM page's main value (the F78 cells 40..400 x 68..148,
+/// in the extra-digit layout 12..402; 4 px around): resolution / rate step
+/// (App). The power meter's parts layout: down to its P sub-line (..168).
+pub fn value_hit(x: u16, y: u16) -> bool {
+    let y1 = if pw_parts() { 168 } else { 151 };
+    (4..402).contains(&x) && (64..y1).contains(&y)
+}
+
+/// Readings per second from a reading period: "9.4/s", "37/s", "--/s"
+/// (period 0 = not measured yet).
+pub fn rps_text(buf: &mut [u8; 16], period_ms: u32) -> &str {
+    if period_ms == 0 {
+        return "--/s";
+    }
+    let r10 = (10_000 + period_ms / 2) / period_ms;
+    let mut t = [0u8; 16];
+    let s = if r10 >= 100 {
+        crate::dmm::format(&mut t, ((r10 + 5) / 10) as f32, 0)
+    } else {
+        crate::dmm::format(&mut t, r10 as f32 / 10.0, 1)
+    };
+    let n = s.len().min(13);
+    buf[..n].copy_from_slice(&s.as_bytes()[..n]);
+    buf[n..n + 2].copy_from_slice(b"/s");
+    core::str::from_utf8(&buf[..n + 2]).unwrap_or("")
+}
+
+/// The toast of a tap on the DMM value (App::resolution_cycle): the rate
+/// `rate` (dmm::Rate as u8) with its readings/s as the rate chip writes them
+/// (`rps_text` of the conversion period `period_ms`, dmm::rate_period), and
+/// what the code window of `n` conversions gives (dmm::rate_window):
+/// "FAST 10/s, 60000 counts"; with the extra digit (`ext`) the time until
+/// it shows (dmm::AVG_FULL conversions in the window), "MED 5.0/s, +1 digit
+/// in 1.6 s"; else the window, "SLOW 2.5/s, 6.4 s average".
+#[inline(never)] // .cold (link-native.x): a tap on the DMM value
+pub fn rate_toast(buf: &mut [u8; 40], rate: u8, period_ms: u32, n: usize, ext: bool) -> &str {
+    let mut k = 0;
+    let mut put = |t: &str| {
+        let m = t.len().min(40 - k);
+        buf[k..k + m].copy_from_slice(&t.as_bytes()[..m]);
+        k += m;
+    };
+    put(crate::dmm::RATE_NAMES.get(rate as usize).copied().unwrap_or(""));
+    put(" ");
+    let mut t = [0u8; 16];
+    put(rps_text(&mut t, period_ms));
+    if n > 1 {
+        let w = if ext { n.min(crate::dmm::AVG_FULL as usize) } else { n };
+        let s = crate::dmm::format(&mut t, (w as u32 * period_ms) as f32 / 1000.0, 1);
+        if ext {
+            put(", +1 digit in ");
+            put(s);
+            put(" s");
+        } else {
+            put(", ");
+            put(s);
+            put(" s average");
+        }
+    } else {
+        put(", 60000 counts");
+    }
+    core::str::from_utf8(&buf[..k]).unwrap_or("")
+}
+
+/// Right column of the DMM chart (FR-02): MAX / AVG above the REL box, MIN,
+/// SD (standard deviation) and the time since the statistics started below
+/// it (display units).
+/// `rec`: a recording session is on (no idle shutdown): "REC" in orange.
+#[derive(Clone, Copy)]
+pub struct Side {
+    pub max: Option<f32>,
+    pub avg: Option<f32>,
+    pub min: Option<f32>,
+    pub sd: Option<f32>,
+    pub rel: Option<f32>,
+    pub secs: Option<u32>,
+    pub rec: bool,
+}
+
+/// Right column: text x range and the line tops of MAX, AVG, MIN, time
+/// (F14 caps 2 px below: rows 178, 190, 247, 261); REL box (405,205,71,38).
+/// The power meter's side column (ui_power.rs) keeps these rows.
+const SIDE_X: i16 = 405;
+const SIDE_R: i16 = 476;
+const SIDE_Y: [i16; 4] = [176, 188, 245, 259];
+/// The DMM column's line tops: MAX, AVG, MIN, SD, time (caps 2 px below,
+/// 9 rows of ink, 3 px apart); the REL box 2 px shorter (405,205,71,36) to
+/// make room for SD, the time row 3 px above the function buttons' region.
+const STAT_Y: [i16; 5] = [176, 188, 242, 254, 266];
+/// Line tops of the chart's left axis labels (caps on rows 178, 221, 264).
+const AXIS_Y: [i16; 3] = [176, 219, 262];
+
+impl ChartCache {
+    // Mutually exclusive with the full chart. Its next draw must repaint
+    // the trace even if the scale has not changed.
+    pub(crate) fn mini(&mut self) -> &mut [(u8,u8)] {
+        self.drawn=false;
+        &mut self.cols[..108]
+    }
+    pub const fn new() -> Self {
+        ChartCache {
+            scale: None,
+            side: None,
+            rows: [i64::MIN; 5],
+            time: None,
+            rate: 0,
+            rchip: None,
+            cols: [NO_SPAN; CHART_W as usize],
+            drawn: false,
+            wave: false,
+            wave_on: false,
+        }
+    }
+    pub fn invalidate(&mut self) {
+        *self = ChartCache::new();
+    }
+}
+
+/// The rate chip (`chart` draws it with every chart point; App::
+/// resolution_cycle at once, before its toast: the page under a toast is
+/// not drawn until the toast goes, and the chip is outside the toast).
+/// Repainted only when what it shows changes (`RateChip::shown`).
+pub fn rate_chip(c: &mut ChartCache, rc: RateChip) {
+    if c.rchip == Some(rc.shown()) {
+        return;
+    }
+    c.rchip = Some(rc.shown());
+    // "MED 9.4/s" (<= 62 px of F14: "SLOW 2.3/s"); grey "n/a 2.5/s"
+    // where the rate setting changes nothing (AC, Hz, cap, temperature..).
+    let mut rb = [0u8; 16];
+    let mut b = [0u8; 24];
+    let name = if rc.applies { crate::dmm::RATE_NAMES[rc.rate as usize % 3] } else { "n/a" };
+    let txt = join(&mut b, &[name, " ", rps_text(&mut rb, rc.period_ms)]);
+    let r = rect(4, chart_geom().rate, 73, chart_chip_h());
+    sf::rbox(r, 4, BTN, BG);
+    sf::glyphs(sf::F14, rect(r.x, r.y + (r.h>14) as i16, r.w, r.h), txt, if rc.applies { STATUS_FG } else { DIM }, BTN, 8, 1);
+}
+
+/// The Wave chip in the trend chart's bottom-left corner (owner request
+/// 2026-11-02: the way into the Wave view, app_wave.rs, seen from the DMM
+/// page; below the toasts, which end at row 187). The chart keeps a clear
+/// box around it (chart columns 1..=WAVE_CLR_W, the WAVE_CLR_H rows above
+/// the bottom frame row): the trace's oldest points there are not drawn.
+pub const WAVE_CHIP: sf::Rect = rect(CHART_X as i16 + 4, (CHART_Y + CHART_H) as i16 - 24, 66, 20);
+const WAVE_CLR_W: u16 = 73;
+const WAVE_CLR_H: u16 = 27;
+/// One period of the chip's sine icon: row per column (0 = top, 9 rows).
+const WAVE_ICON: [u8; 15] = [4, 2, 1, 0, 0, 1, 2, 4, 6, 7, 8, 8, 7, 6, 4];
+
+/// Draw the Wave chip: a tiny sine (the trace colour) and "Wave".
+pub fn wave_chip() {
+    let r = WAVE_CHIP;
+    sf::rbox(r, 4, BTN, BG);
+    let (x0, y0) = (r.x as u16 + 6, r.y as u16 + 6);
+    #[cfg(test)]
+    crate::probe::begin(crate::probe::ICON, BTN);
+    let mut prev = WAVE_ICON[0];
+    for (i, &y) in WAVE_ICON.iter().enumerate() {
+        let (a, b) = (prev.min(y), prev.max(y));
+        lcd::fill_rect(x0 + i as u16, y0 + a as u16, 1, (b - a) as u16 + 1, tone::LILAC);
+        prev = y;
+    }
+    #[cfg(test)]
+    crate::probe::end();
+    sf::glyphs(sf::F14, rect(r.x + 26, r.y + 1, r.w - 28, r.h), "Wave", STATUS_FG, BTN, 1, 1);
+}
+
+/// A tap on the Wave chip: the chart's corner x 80..159, y 226..272, larger
+/// than the drawn chip (47 rows; the plot has no other tap).
+pub fn wave_chip_hit(x: u16, y: u16) -> bool {
+    (CHART_X..CHART_X + 80).contains(&x) && (CHART_Y + CHART_H - 47..CHART_Y + CHART_H).contains(&y)
+}
+
+/// `side` None: the right column is not touched (the power meter draws its
+/// own, `pw::side`).
+pub fn chart(c: &mut ChartCache, pts: &[f32], dec: u8, rate: u8, side: Option<&Side>, unit: &'static str, rc: RateChip) {
+    let mut step = 1.0f32;
+    for _ in 0..dec {
+        step /= 10.0;
+    }
+    let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+    for &p in pts {
+        lo = lo.min(p);
+        hi = hi.max(p);
+    }
+    if pts.is_empty() {
+        lo = 0.0;
+        hi = 0.0;
+    }
+    lo -= 50.0 * step;
+    hi += 50.0 * step;
+    let span = (hi - lo).max(1e-12);
+    let mut b = [0u8; 32];
+    let key = (hi.to_bits(), lo.to_bits(), dec, unit);
+    let g = chart_geom();
+    let (cy, ch) = (g.y, g.h);
+    if c.scale != Some(key) {
+        c.scale = Some(key);
+        // Axis labels right-aligned to x 76 (3 px left of the frame), caps on
+        // the frame's top row, its middle and its bottom row; 1 px spacing.
+        for (y, v) in [(g.axis[0], hi), (g.axis[1], (hi + lo) / 2.0), (g.axis[2], lo)] {
+            // Fewer decimals when the label is wider than its box (power:
+            // "-100.049kWh" is 75 px).
+            let mut d = dec;
+            while d > 0 && sf::text_width(sf::F14, num_unit(&mut b, v, d, unit), 1) > 73 {
+                d -= 1;
+            }
+            sf::label(sf::F14, rect(4, y, 73, 14), num_unit(&mut b, v, d, unit), STATUS_FG, BG, 4, 1);
+        }
+    }
+    // Column templates: plain / dotted column / vertical grid line / frame.
+    let paper=crate::dragon_art::paper();
+    let dim=crate::dragon_art::color(DIM);
+    let trace=crate::dragon_art::color(tone::LILAC);
+    let mut tpl = [[0u16; CHART_H as usize]; 4];
+    for y in 0..ch as usize {
+        let edge = y == 0 || y == ch as usize - 1;
+        let hline = y % 16 == 0;
+        tpl[0][y] = if edge { dim } else { paper };
+        tpl[1][y] = if edge || hline { dim } else { paper };
+        tpl[2][y] = if edge || hline || y % 4 == 0 { dim } else { paper };
+        tpl[3][y] = dim;
+    }
+    let row = |v: f32| -> u16 {
+        (((hi - v) / span) * (ch - 3) as f32 + 1.0).clamp(1.0, (ch - 2) as f32) as u16
+    };
+    let n = pts.len();
+    let first = CHART_W as usize - n.min(CHART_W as usize);
+    let mut prev: Option<u16> = None;
+    if c.wave != c.wave_on {
+        c.wave_on = c.wave;
+        c.drawn = false;
+    }
+    let wave = c.wave;
+    let full = !c.drawn;
+    c.drawn = true;
+    for x in 0..CHART_W {
+        // Trace rows of this column (rows 1..CHART_H - 2: fit a u8).
+        let span = if (x as usize) >= first {
+            let y = row(pts[x as usize - first]);
+            let s = match prev {
+                Some(p) if p < y => (p, y),
+                Some(p) => (y, p),
+                None => (y, y),
+            };
+            prev = Some(y);
+            (s.0 as u8, s.1 as u8)
+        } else {
+            NO_SPAN
+        };
+        let old = core::mem::replace(&mut c.cols[x as usize], span);
+        // Rows to rewrite: the whole column on a full draw, else the union
+        // of the old and the new trace span (the rest is unchanged).
+        let (y0, mut y1) = if full {
+            (0, ch - 1)
+        } else if old == span {
+            continue;
+        } else if old == NO_SPAN {
+            (span.0 as u16, span.1 as u16)
+        } else if span == NO_SPAN {
+            (old.0 as u16, old.1 as u16)
+        } else {
+            (old.0.min(span.0) as u16, old.1.max(span.1) as u16)
+        };
+        // The Wave chip's clear box (drawn below, after the columns).
+        if wave && x >= 1 && x <= WAVE_CLR_W {
+            y1 = y1.min(ch - 2 - WAVE_CLR_H);
+            if y0 > y1 {
+                continue;
+            }
+        }
+        let k = if x == 0 || x == CHART_W - 1 { 3 } else if x % 16 == 0 { 2 } else if x % 4 == 0 { 1 } else { 0 };
+        let t = &tpl[k];
+        // (Never in a strip pass: the DMM page is drawn directly.)
+        lcd::set_window(CHART_X + x, cy + y0, CHART_X + x, cy + y1);
+        // Template above the trace, trace, template below (NO_SPAN: the
+        // first loop covers the column).
+        let (a, b2) = (span.0 as u16, span.1 as u16);
+        // The power meter owns the side panel. Shade just the unused
+        // background under its rightmost divisions, keeping all 321 samples,
+        // grid, trace and the incremental dirty spans intact.
+        let small = ch < 80;
+        let bw = if small {96} else {120};
+        let bh = if small {64} else {80};
+        let bx = x.wrapping_sub(CHART_W - 6 - bw);
+        if side.is_none() && bx < bw {
+            for y in y0..=y1 {
+                let by = y.wrapping_sub((ch - bh) / 2);
+                let mut colour = t[y as usize];
+                if y >= a && y <= b2 {
+                    colour = trace;
+                } else if colour == paper && by < bh {
+                    let scale = if small {5} else {4};
+                    let (mx,my)=(bx * scale >> 3, by * scale >> 3);
+                    let p = wd_badge_pixel(mx,my);
+                    // 25% image, 75% dark background, RGB565 channels.
+                    colour = if crate::dragon_art::custom() {crate::dragon_art::mark_ink(&[BG;16],wd_badge_idx(mx,my))}
+                        else {(BG - ((BG & 0xe79c) >> 2)) + ((p & 0xe79c) >> 2)};
+                }
+                lcd::data_panel(colour);
+            }
+            continue;
+        }
+        let a_end = a.min(y1 + 1);
+        for y in y0..a_end {
+            lcd::data_panel(t[y as usize]);
+        }
+        for _ in a.max(y0)..=b2.min(y1) {
+            lcd::data_panel(trace);
+        }
+        for y in (b2 + 1).max(y0).max(a_end)..=y1 {
+            lcd::data_panel(t[y as usize]);
+        }
+    }
+    if full && wave {
+        lcd::fill_rect(CHART_X + 1, cy + ch - 1, WAVE_CLR_W, 1, DIM);
+        lcd::fill_rect(CHART_X + 1, cy + ch - 1 - WAVE_CLR_H, WAVE_CLR_W, WAVE_CLR_H, BG);
+        wave_chip();
+    }
+    if c.rate != rate {
+        c.rate = rate;
+        let mut t = [0u8; 16];
+        // "640ms/div", from 1280 ms "1.28s/div" (the chip holds 9 glyphs).
+        let ms = rate as u32 * 160;
+        let (s, u): (&str, &[u8]) =
+            if ms < 1000 { (crate::dmm::format(&mut t, ms as f32, 0), b"ms/div") } else { (crate::dmm::format(&mut t, ms as f32 / 1000.0, 2), b"s/div") };
+        let mut l = [0u8; 16];
+        let k = s.len().min(10);
+        l[..k].copy_from_slice(&s.as_bytes()[..k]);
+        l[k..k + u.len()].copy_from_slice(u);
+        // Timebase chip (tap: next rate), between the top and middle labels.
+        let r = rect(4, g.tb, 73, chart_chip_h());
+        sf::rbox(r, 4, BTN, BG);
+        sf::glyphs(sf::F14, rect(r.x, r.y + (r.h>14) as i16, r.w, r.h), core::str::from_utf8(&l[..k + u.len()]).unwrap_or(""), STATUS_FG, BTN, 8, 1);
+    }
+    rate_chip(c, rc);
+    let Some(side) = side else { return };
+    // Right column (x 405..475, the REL box rows 205..240 the tap target):
+    // MAX and AVG above the REL box, MIN, σ (standard deviation) and the session time below; one F14 row each, label left (dim), value right-aligned
+    // without the unit, which is shown once, in the REL box header
+    // ("REL" .. "mV"). The stock version crammed "4.8170V" into 54 px with
+    // touching glyphs.
+    if c.side != Some((dec, unit)) {
+        c.side = Some((dec, unit));
+        c.rows = [i64::MIN; 5];
+        c.time = None;
+        lcd::fill_rect(402, 174, 78, 31, BG);
+        lcd::fill_rect(402, 241, 78, 38, BG);
+        for (i, t) in ["MAX", "AVG", "MIN", "\u{3c3}"].iter().enumerate() {
+            sf::label(sf::F14, rect(SIDE_X, STAT_Y[i], 22, 14), t, DIM, BG, 0, 1);
+        }
+    }
+    let q = |v: Option<f32>| -> i64 {
+        match v {
+            Some(x) if x.is_finite() => {
+                let mut s = 1.0f32;
+                for _ in 0..dec {
+                    s *= 10.0;
+                }
+                let k = x * s;
+                (if k < 0.0 { k - 0.5 } else { k + 0.5 }) as i64
+            }
+            _ => i64::MIN,
+        }
+    };
+    let mut t = [0u8; 16];
+    for (i, v) in [side.max, side.avg, side.min, side.sd].iter().enumerate() {
+        let k = q(*v);
+        if c.rows[i] != k {
+            c.rows[i] = k;
+            // One decimal less when the value is wider than its box
+            // ("-444.44" is 50 px of 46: its minus was cut).
+            let bw = SIDE_R - SIDE_X - 25;
+            let mut d = dec;
+            while d > 0 && v.is_some_and(|v| sf::text_width(sf::F14, crate::dmm::format(&mut t, v, d), 1) > bw) {
+                d -= 1;
+            }
+            let s = v.map(|v| crate::dmm::format(&mut t, v, d)).unwrap_or("");
+            sf::label(sf::F14, rect(SIDE_X + 25, STAT_Y[i], bw, 14), s, STATUS_FG, BG, 3, 1);
+        }
+    }
+    let k = q(side.rel.or(Some(0.0)));
+    if c.rows[4] != k {
+        c.rows[4] = k;
+        let r = rect(405, 205, 71, 36);
+        sf::rbox(r, 6, BTN, BG);
+        sf::glyphs(sf::F14, rect(409, 209, 30, 14), "REL", STATUS_FG, BTN, 0, 1);
+        let mut u = [0u8; 16];
+        sf::glyphs(sf::F14, rect(430, 209, 42, 14), sf::unit_text(unit, &mut u), DIM, BTN, 3, 1);
+        let rv = crate::dmm::format(&mut t, side.rel.unwrap_or(0.0), dec);
+        sf::glyphs(sf::F14, rect(409, 225, 63, 14), rv, STATUS_FG, BTN, 3, 1);
+    }
+    let tk = side.secs.map(|t| (t, side.rec));
+    if c.time != tk {
+        c.time = tk;
+        // "REC 01:02:03" (recording session, orange) / "T 01:02:03" since
+        // the statistics started.
+        let mut tb = [0u8; 8];
+        let mut b = [0u8; 24];
+        let txt = match side.secs {
+            Some(sec) => join(&mut b, &[if side.rec { "REC " } else { "T " }, hms(&mut tb, sec)]),
+            None => "",
+        };
+        // "REC 99:59:59" is 75 px of 71: the time alone (orange = REC).
+        let mut b2 = [0u8; 24];
+        let txt = if sf::text_width(sf::F14, txt, 1) > SIDE_R - SIDE_X {
+            let k = txt.len() - txt.trim_start_matches(|c: char| c != ' ').len();
+            let t = &txt[(k + 1).min(txt.len())..];
+            b2[..t.len()].copy_from_slice(t.as_bytes());
+            core::str::from_utf8(&b2[..t.len()]).unwrap_or("")
+        } else {
+            txt
+        };
+        let fg = if side.rec { 0xFC40 } else { DIM };
+        sf::label(sf::F14, rect(SIDE_X, STAT_Y[4], SIDE_R - SIDE_X, 14), txt, fg, BG, 3, 1);
+    }
+}
+
+// ---------------------------------------------------------------- scope
+// The scope page and the combined view's graph are the stock replica
+// (src/scope_ui.rs, src/scope_page.rs); what is left here: the colours the
+// combined view's function band uses and the cursor state.
+
+const S_BAR: Color = tone::HEADER;
+const S_FRAME: Color = tone::FRAME;
+/// Measurement bar rows (the function band ends there).
+const MEAS_Y: u16 = 301;
+
+/// Scope cursors: two vertical (columns 1..399) and two horizontal (rows of
+/// the 280-row model), as the stock X2-1 / Xf / Y2-1 items.
+#[derive(Clone, Copy)]
+pub struct Cursors {
+    pub x_on: bool,
+    pub y_on: bool,
+    pub x: [u16; 2],
+    pub y: [i32; 2],
+}
+
+// ------------------------------------------------------------ generator
+// Stock generator page (scope_gen_ui_v2_6.h section 6).
+
+const G_BG: Color = tone::NIGHT;
+const G_BAR: Color = tone::HEADER;
+const G_BOX: Color = tone::CARD;
+pub(crate) const G_TRACE: Color = tone::MINT;
+
+const G_DIM: Color = tone::MUTED;
+/// Generator value boxes (right column x 246..475, 52 px each): Frequency,
+/// Vpp, Offset (FR-28), Duty. A tap opens the box's keypad (`gen_box_hit`).
+/// Each box: a Chinese heading and a note (F14, right) on the top row, the
+/// value (LETTERS, right-aligned to 411) and its unit (from 421) below.
+pub const GEN_BOX_Y: [i16; 4] = [40, 96, 152, 208];
+const GEN_BOX_H: i16 = 52;
+#[inline(never)]
+fn gen_label(i: usize, x: u16, y: u16, fg: Color, bg: Color) {
+    let (a,b)=crate::dragon_art::pair(fg,bg);
+    if !zh::stamp(i,x,y,a,b){
+        // The generator must remain usable before WDLANG is installed.
+        let name=["Sine","Square","Triangle","Ramp","Freq","Vpp","Offs","Duty","Gen","V","A","Ohm","Cap","Rng"][i];
+        sf::glyphs(sf::F14,rect(x as i16,y as i16,if i<4 {80}else{32},16),name,fg,bg,8,-1);
+    }
+}
+/// The wave drop-down box (4, 40, 239, 42) under a tap.
+pub fn gen_wave_hit(x: u16, y: u16) -> bool {
+    x < 243 && (40..82).contains(&y)
+}
+
+/// Generator box (0..3) under a tap.
+pub fn gen_box_hit(x: u16, y: u16) -> Option<usize> {
+    let y = y as i16;
+    if x < 246 {
+        return None;
+    }
+    GEN_BOX_Y.iter().position(|&b| y >= b && y < b + GEN_BOX_H)
+}
+
+/// Value / unit row of generator box `k` (the frequency keypad types into
+/// box 0's). `letters`: the value in LETTERS (digits), else ASCII26 ("auto").
+/// `bg`: the box's colour (G_BOX; K_SEL pressed).
+fn gen_box_value(k: usize, v: &str, letters: bool, unit: &str, fg: Color, bg: Color) {
+    gen_box_value_bg(k, v, letters, unit, fg, bg, bg);
+}
+
+/// `gen_box_value` with the value field's background `vbg` (the keypad's
+/// selected prefill: K_SEL).
+fn gen_box_value_bg(k: usize, v: &str, letters: bool, unit: &str, fg: Color, vbg: Color, bg: Color) {
+    let y = GEN_BOX_Y[k];
+    let area=rect(262,y+20,150,30);
+    if letters {sf::label(sf::LETTERS,area,v,fg,vbg,4,0)}
+    else {zh::label(sf::ASCII26,area,v,fg,vbg,4,0)}
+    sf::label(sf::ASCII26, rect(421, y + 20, 50, 30), unit, fg, bg, 1, -1);
+}
+
+/// Note at the right of box `k`'s name row ("" clears it).
+fn gen_box_note(k: usize, note: &str, fg: Color, bg: Color) {
+    zh::label(sf::F14, rect(360, GEN_BOX_Y[k] + 1, 112, 18), note, fg, bg, 4, 1);
+}
+
+/// Box `k` (0..3; 4 = the wave drop-down) normal or pressed (K_SEL, the
+/// keypads' pressed colour; ui-review #11: feedback from touch-down).
+pub fn gen_press(g: &gen::Gen, k: usize, pressed: bool) {
+    let bg = if pressed { K_SEL } else { G_BOX };
+    if k >= 4 {
+        gen_wave_box(g.s.wave, bg);
+        return;
+    }
+    gen_box_frame(k, bg);
+    gen_box(g, k, bg);
+}
+
+/// The box `gen_press` draws for `k` (the press feedback's strip box).
+pub fn gen_press_rect(k: usize) -> sf::Rect {
+    if k >= 4 { rect(4, 40, 239, 42) } else { rect(246, GEN_BOX_Y[k.min(3)], 230, GEN_BOX_H) }
+}
+
+/// Box `k`'s fill and name.
+fn gen_box_frame(k: usize, bg: Color) {
+    let y = GEN_BOX_Y[k];
+    sf::rbox(rect(246, y, 230, GEN_BOX_H), 8, bg, G_BG);
+    gen_label(k+4, 257, y as u16+4, if bg == G_BOX { tone::LILAC } else { STATUS_FG }, bg);
+}
+
+/// The wave drop-down: name and the stock arrow.
+fn gen_wave_box(w: gen::Wave, bg: Color) {
+    sf::rbox(rect(4, 40, 239, 42), 8, bg, G_BG);
+    gen_label(w as usize, 18, 52, STATUS_FG, bg);
+    sf::glyphs(sf::Font(0x0805_9428), rect(197, 40, 42, 42), " ", STATUS_FG, bg, 8, 0);
+}
+
+pub fn gen_static(g: &gen::Gen) {
+    lcd::fill_rect(0, 0, lcd::W, 36, G_BAR);
+    lcd::fill_rect(0, 36, lcd::W, lcd::H - 36, G_BG);
+    gen_label(8, 111, 10, tone::LILAC, G_BAR);
+    for k in 0..4 {
+        gen_box_frame(k, G_BOX);
+    }
+    gen_values(g);
+}
+
+/// RUN/STOP label of the generator bar (x < GEN_RUN_W): a tap
+/// toggles the output like the RUN key (ui-review #9).
+const GEN_RUN_W: u16 = BAR_X as u16 + 80;
+
+pub fn gen_run_hit(x: u16, y: u16) -> bool {
+    x < GEN_RUN_W && y < 36
+}
+
+/// Generator bar status (ui-review #9; stock: uptime (186,0,120,36), battery
+/// (430,8,40,18)): uptime, REC, lock, BT link, USB, battery, at the DMM bar's x
+/// positions (`status_right`), centred in the 36 px bar.
+pub fn gen_status(st: &Status) {
+    let mut t = [0u8; 8];
+    let mut b = [0u8; 4];
+    let bc = battery_color(st);
+    sf::label(sf::F21, rect(186, 6, 120, 24), hms(&mut t, st.uptime_s), STATUS_FG, G_BAR, 1, -1);
+    status_rec(st, G_BAR, 11);
+    sf::label(sf::LOCK, rect(327, 8, 24, 20), if st.locked { "\u{20}" } else { "\u{21}" }, STATUS_FG, G_BAR, 8, 0);
+    sf::label(sf::SAVE_BT, rect(390, 2, 16, 32), if st.bt { "\u{21}" } else { "" }, STATUS_FG, G_BAR, 1, 0);
+    sf::label(sf::SAVE_BT, rect(412, 2, 16, 32), usb_glyph(st), STATUS_FG, G_BAR, 1, 0);
+    sf::label(sf::BATTERY, rect(435, 10, 40, 16), battery_glyph(&mut b, st.bars), bc, G_BAR, 8, 0);
+}
+
+/// `gen_preview` in strips: the wave the table holds (its `sel` + 1, the
+/// square's duty above bit 8; 0 = none) and each column's trace rows (from
+/// the preview's top). All zero at boot, whatever the initialiser says
+/// (#153: a 255 "none" read back 0 = Sine with an empty table, so the
+/// boot-time Sine drew no trace): on test/scope-chain-0.4 it is in the
+/// backup SRAM (.bkp_bss, link-native.x; CPU only, zeroed by
+/// native::extra_ram_init; docs/native-boot.md "Extra RAM areas"), which
+/// leaves TCM to the stack and SRAM to the scope record. A dbg-prof build
+/// keeps it in TCM .bss (prof::P takes that room).
+#[cfg_attr(all(target_os = "none", not(feature = "dbg-prof")), link_section = ".bkp_bss")]
+pub(crate) static mut GEN_SP: (u32, [(u8, u8); 239]) = (0, [(0, 0); 239]);
+
+// Region B (not inlined into the region C callers): drawn per strip.
+#[inline(never)]
+fn gen_preview(w: gen::Wave, duty: u16) {
+    let skin_bg=crate::dragon_art::paper();
+    let skin_frame=crate::dragon_art::color(tone::FRAME);
+    let skin_box=crate::dragon_art::color(G_BOX);
+    // Two periods over 238 points between h/4 and 3h/4, as the stock preview.
+    let (x0, y0, ww, hh) = (4u16, 85u16, 239u16, 174u16);
+    let sel = match w {
+        gen::Wave::Sine => 0,
+        gen::Wave::Ramp => 1,
+        gen::Wave::Triangle => 2,
+        gen::Wave::Square => 3,
+    };
+    // The square is high for the effective duty of each period (#81).
+    let duty = if sel == 3 { duty.min(10000) } else { 0 };
+    let d = duty as f32 / 10000.0;
+    let key = (sel as u32 + 1) | (duty as u32) << 8;
+    let yv = |i: u16| -> u16 {
+        // The fraction (x in 0..2: exact, as `% 1.0`; f32 `%` pulls libm's
+        // fmodf, ~0.7 KB, into region B).
+        let x = i as f32 * 2.0 / 238.0;
+        let ph = x - (x as u32) as f32;
+        let v = match sel {
+            0 => 0.5 + 0.5 * libsin(ph * 2.0 * core::f32::consts::PI),
+            1 => ph,
+            2 => if ph < 0.5 { ph * 2.0 } else { 2.0 - ph * 2.0 },
+            _ => if ph < d { 1.0 } else { 0.0 },
+        };
+        y0 + hh * 3 / 4 - (v * (hh / 2) as f32) as u16
+    };
+    // A strip pass (lcd.rs "strip rendering"): the strip's rows.
+    let Some((ya, yb)) = lcd::clip_rows(y0 as i16, (y0 + hh - 1) as i16) else {
+        return;
+    };
+    let (ya, yb) = (ya as u16, yb as u16);
+    if lcd::in_strip() {
+        // Row by row into the strip from the columns' trace rows,
+        // worked out once per wave (not once per strip).
+        let sp = unsafe { &mut *core::ptr::addr_of_mut!(GEN_SP) };
+        if sp.0 != key {
+            let mut prev = yv(0);
+            for i in 0..ww {
+                let y = yv(i.min(237));
+                let (a, b) = if y < prev { (y, prev) } else { (prev, y) };
+                prev = y;
+                sp.1[i as usize] = ((a - y0) as u8, (b - y0) as u8);
+            }
+            sp.0 = key;
+        }
+        for y in ya..=yb {
+            let yy = y - y0;
+            let Some(row) = lcd::strip_span(y as i16, x0 as i16, (x0 + ww - 1) as i16) else {
+                continue;
+            };
+            let (edge, grid) = (yy == 0 || yy == hh - 1, yy % 46 == 0 && yy > 0);
+            for (i, (p, &(a, b))) in row.iter_mut().zip(sp.1.iter()).enumerate() {
+                let i = i as u16;
+                *p = if yy >= a as u16 && yy <= b as u16 + 1 {
+                    G_TRACE
+                } else if edge || i == 0 || i == ww - 1 {
+                    skin_frame
+                } else if grid || (i % 48 == 0 && i > 0) {
+                    skin_box
+                } else {
+                    skin_bg
+                };
+            }
+        }
+        return;
+    }
+    let mut prev = yv(0);
+    for i in 0..ww {
+        let y = yv(i.min(237));
+        let (a, b) = if y < prev { (y, prev) } else { (prev, y) };
+        prev = y;
+        lcd::set_window(x0 + i, ya, x0 + i, yb);
+        for yy in ya - y0..=yb - y0 {
+            let edge = i == 0 || i == ww - 1 || yy == 0 || yy == hh - 1;
+            let grid = (i % 48 == 0 && i > 0) || (yy % 46 == 0 && yy > 0);
+            let c = if y0 + yy >= a && y0 + yy <= b + 1 {
+                G_TRACE
+            } else if edge {
+                skin_frame
+            } else if grid {
+                skin_box
+            } else {
+                skin_bg
+            };
+            lcd::data(c);
+        }
+    }
+}
+
+fn libsin(x: f32) -> f32 {
+    const PI: f32 = core::f32::consts::PI;
+    let mut x = x;
+    while x > PI {
+        x -= 2.0 * PI;
+    }
+    let x = if x > PI / 2.0 { PI - x } else if x < -PI / 2.0 { -PI - x } else { x };
+    let x2 = x * x;
+    x * (1.0 - x2 / 6.0 * (1.0 - x2 / 20.0 * (1.0 - x2 / 42.0)))
+}
+
+pub fn wave_pick(x:u16,y:u16)->Option<gen::Wave>{
+    if (264..316).contains(&y) && (4..476).contains(&x) && (x-4)%118<115 {Some(gen::Wave::ALL[((x-4)/118) as usize])}else{None}
+}
+
+pub fn gen_values(g: &gen::Gen) {
+    let s = &g.s;
+    // Top bar: RUN/STOP (output state).
+    let area = rect(4, 4, 76, 28);
+    let state_bg = if s.on { G_BG } else { tone::ACTION };
+    sf::rbox(area, 7, state_bg, G_BAR);
+    sf::glyphs(sf::F21, area, if s.on { "RUN" } else { "STOP" }, if s.on { 0x07E0 } else { STATUS_FG }, state_bg, 8, 0);
+    gen_wave_box(s.wave, G_BOX);
+    gen_preview(s.wave, g.out.duty);
+    for (i,w) in gen::Wave::ALL.iter().enumerate() {
+        let (bg,fg)=if *w==s.wave {(tone::LILAC,G_BG)}else{(G_BOX,STATUS_FG)};
+        let r=rect(4+i as i16*118,264,115,52);
+        sf::rbox(r,8,bg,G_BG);
+        gen_label(i, 21 + i as u16*118, 281, fg, bg);
+    }
+    for k in 0..4 {
+        gen_box(g, k, G_BOX);
+    }
+}
+
+/// Value, unit and note of generator box `k` on `bg`.
+fn gen_box(g: &gen::Gen, k: usize, bg: Color) {
+    let s = &g.s;
+    let out = &g.out;
+    let mut t = [0u8; 16];
+    // Vpp / Offset: the set values; "auto" = the stock 0..Vpp (centre
+    // Vpp/2). On the PWM path (square above 50 kHz) both are fixed by the
+    // logic output: grey, note "logic level".
+    let fixed = out.fixed_level();
+    let lv = if fixed { G_DIM } else { STATUS_FG };
+    match k {
+        0 => {
+            // Frequency: the actual (quantised) output in full digits,
+            // "32768.08", 3 decimals below 1 kHz (UF-15). Above the wave's
+            // limit (UF-14): the set value grey and the limit ("max 50 kHz")
+            // as the note.
+            let clamped = g.freq_clamped();
+            let f = if clamped { s.freq_hz as f32 } else { g.actual_hz_f64() as f32 };
+            let dec = if f < 1e3 { 3 } else if f < 1e5 { 2 } else if f < 1e6 { 1 } else { 0 };
+            gen_box_value(0, crate::dmm::format(&mut t, f, dec), true, "Hz", if clamped { G_DIM } else { STATUS_FG }, bg);
+            let note = s.wave.max_note();
+            gen_box_note(0, if clamped { note } else { "" }, VALUE, bg);
+        }
+        1 | 2 => {
+            match (k, s.offset_v) {
+                (1, _) => gen_box_value(1, crate::dmm::format(&mut t, s.amp_v, 2), true, "Vpp", lv, bg),
+                (_, Some(o)) => gen_box_value(2, crate::dmm::format(&mut t, o, 2), true, "V", lv, bg),
+                (_, None) => gen_box_value(2, "auto", false, "", lv, bg),
+            }
+            gen_box_note(k, if fixed { "logic level" } else { "" }, G_DIM, bg);
+        }
+        _ => {
+            // Duty: square only (DAC table or PWM counter, any frequency);
+            // the effective, quantised value.
+            let sq = s.wave == gen::Wave::Square;
+            let d = if sq { out.duty_pct() } else { s.duty as f32 / 100.0 };
+            gen_box_value(3, crate::dmm::format(&mut t, d, 1), true, "%", if sq { STATUS_FG } else { G_DIM }, bg);
+        }
+    }
+}
+
+// --------------------------------------------------------------- keypads
+// Stock generator keypads: key bg 0x6b4d, panel 0xe73c, keys 60x40.
+
+const K_KEY: Color = tone::KEY;
+const K_PANEL: Color = tone::FIELD;
+const K_FONT: sf::Font = sf::Font(0x0805_C5DC);
+
+// Key geometry relative to the popup, then height and ASCII key code.
+type Key = ([u8; 3], u8, u8);
+
+fn key_box(k: &Key) -> sf::Rect {
+    rect(224 + k.0[0] as i16, 142 + k.0[1] as i16, k.0[2] as i16, k.1 as i16)
+}
+
+fn key_text(code: &u8) -> &str {
+    match *code {
+        b'K' => "k",
+        b'=' => "OK",
+        b'-' => "+/-",
+        0 => "",
+        _ => core::str::from_utf8(core::slice::from_ref(code)).unwrap_or(""),
+    }
+}
+
+/// Keypad kinds: the generator frequency field, the generator Vpp / duty
+/// popup, and the same popup with a "+/-" key (DMM limits).
+pub const KP_FREQ: u8 = 0;
+pub const KP_NUM: u8 = 1;
+pub const KP_SIGNED: u8 = 2;
+
+/// Keys: (x, y, width, height, code). Codes: digits, '.', 'H'/'K'/'M' (the K key
+/// labelled "k", issue #136), '<' backspace,
+/// '-' sign toggle, '=' OK. Constant tables (cheaper in the RAM image than
+/// building them).
+pub fn keypad_keys(kind: u8) -> &'static [Key; 15] {
+    const fn key(x: i16, y: i16, w: u8, h: u8, code: u8) -> Key {
+        ([(x - 224) as u8, (y - 142) as u8, w], h, code)
+    }
+    const FREQ: [Key; 15] = [
+            key(228, 146, 60, 40, b'1'), key(292, 146, 60, 40, b'2'), key(356, 146, 60, 40, b'3'),
+            key(420, 146, 56, 40, b'H'), key(228, 190, 60, 40, b'4'), key(292, 190, 60, 40, b'5'),
+            key(356, 190, 60, 40, b'6'), key(420, 190, 56, 40, b'K'), key(228, 234, 60, 40, b'7'),
+            key(292, 234, 60, 40, b'8'), key(356, 234, 60, 40, b'9'), key(420, 234, 56, 40, b'M'),
+            key(228, 277, 60, 40, b'0'), key(291, 277, 123, 40, b'<'), key(417, 277, 59, 40, b'='),
+        ];
+    const NUM: [Key; 15] = [
+            key(228, 146, 60, 40, b'1'), key(292, 146, 60, 40, b'2'), key(356, 146, 60, 40, b'3'),
+            key(228, 190, 60, 40, b'4'), key(292, 190, 60, 40, b'5'), key(356, 190, 60, 40, b'6'),
+            key(228, 234, 60, 40, b'7'), key(292, 234, 60, 40, b'8'), key(356, 234, 60, 40, b'9'),
+            key(228, 277, 60, 40, b'0'), key(291, 277, 123, 40, b'.'), key(417, 146, 59, 84, b'<'),
+            key(417, 234, 59, 83, b'='), key(0, 0, 0, 0, 0), key(0, 0, 0, 0, 0),
+        ];
+    // NUM with the wide '.' split into '.' and "+/-".
+    const SIGNED: [Key; 15] = [
+            key(228, 146, 60, 40, b'1'), key(292, 146, 60, 40, b'2'), key(356, 146, 60, 40, b'3'),
+            key(228, 190, 60, 40, b'4'), key(292, 190, 60, 40, b'5'), key(356, 190, 60, 40, b'6'),
+            key(228, 234, 60, 40, b'7'), key(292, 234, 60, 40, b'8'), key(356, 234, 60, 40, b'9'),
+            key(228, 277, 60, 40, b'0'), key(292, 277, 60, 40, b'.'), key(417, 146, 59, 84, b'<'),
+            key(417, 234, 59, 83, b'='), key(356, 277, 58, 40, b'-'), key(0, 0, 0, 0, 0),
+        ];
+    match kind {
+        KP_FREQ => &FREQ,
+        KP_NUM => &NUM,
+        _ => &SIGNED,
+    }
+}
+
+/// `sel`: `input` is the current value, prefilled and selected (the next
+/// digit replaces it): drawn on the stock pressed-key colour.
+pub fn keypad(kind: u8, title: &str, input: &str, unit: &str, sel: bool) {
+    let freq = kind == KP_FREQ;
+    if freq {
+        lcd::fill_rect(224, 142, 256, 178, K_PANEL);
+    } else {
+        lcd::fill_rect(224, 100, 256, 220, K_PANEL);
+        sf::label(sf::TEXT22, rect(228, 108, 100, 26), title, STATUS_FG, K_PANEL, 1, 0);
+    }
+    keypad_input(freq, input, unit, sel);
+    for &(_, _, c) in keypad_keys(kind) {
+        if c != 0 {
+            keypad_key(kind, c, false);
+        }
+    }
+}
+
+/// Keypad key `code` normal or pressed (stock pressed colour 0x04FC;
+/// ui-review #11: feedback at touch-down).
+/// The box of keypad key `code` (`keypad_key`).
+pub fn keypad_key_rect(kind: u8, code: u8) -> Option<sf::Rect> {
+    keypad_keys(kind).iter().find(|k| k.2 == code && code != 0).map(key_box)
+}
+
+pub fn keypad_key(kind: u8, code: u8, pressed: bool) {
+    if let Some(r) = keypad_key_rect(kind, code) {
+        let c = code;
+        let l = key_text(&code);
+        let bg = if pressed { tone::PRESS } else if c == b'=' { tone::PICK } else { K_KEY };
+        sf::rbox(r, 4, bg, K_PANEL);
+        sf::glyphs(if l.len() > 1 || c == b'<' { sf::TEXT22 } else { K_FONT }, r, l, tone::on(bg), bg, 8, 0);
+    }
+}
+
+/// Selected keypad text (the prefilled current value): the stock pressed-key
+/// colour as the field background.
+const K_SEL: Color = tone::ACTION;
+
+/// The typed text: in the page's frequency field, or the popup's value box.
+/// `sel`: the prefilled value, selected (see `keypad`).
+pub fn keypad_input(freq: bool, input: &str, unit: &str, sel: bool) {
+    if freq {
+        if sel {
+            gen_box_value_bg(0, input, true, unit, STATUS_FG, K_SEL, G_BOX);
+        } else {
+            gen_box_value(0, input, true, unit, tone::LILAC, G_BOX);
+        }
+        gen_box_note(0, "", G_DIM, G_BOX);
+    } else {
+        // 300..439: room for "-12.345" (112 px); titles end before 300.
+        let (fg, bg) = if sel { (STATUS_FG, K_SEL) } else { (STATUS_FG, K_PANEL) };
+        sf::label(sf::LETTERS, rect(300, 104, 139, 34), input, fg, bg, 4, 0);
+        sf::label(sf::TEXT22, rect(446, 110, 30, 22), unit, STATUS_FG, K_PANEL, 1, 0);
+    }
+}
+
+pub fn keypad_hit(kind: u8, x: u16, y: u16) -> Option<u8> {
+    let (x, y) = (x as i16, y as i16);
+    // A key's own box first, then 2 px of slop around it (the 1..5 px gaps
+    // between keys go to a neighbour instead of nowhere).
+    for s in [0, 2] {
+        for k in keypad_keys(kind) {
+            let c = k.2;
+            let r = key_box(k);
+            if c != 0 && x >= r.x - s && x < r.x + r.w + s && y >= r.y - s && y < r.y + r.h + s {
+                return Some(c);
+            }
+        }
+    }
+    None
+}
+
+// ----------------------------------------------------------------- menu
+// Stock main menu (gui_v2_6.h section 2) without its logo: four tiles
+// 190x106 with the stock icons; plus a fifth row for the combined views of this firmware.
+
+const M_BG: Color = tone::NIGHT;
+const M_TILE: Color = tone::CARD;
+const M_ACCENT: Color = tone::LILAC;
+const ICONS: sf::Font = sf::Font(0x0805_592C);
+
+pub const TILES: [(i16, i16, &str, u32); 4] = [
+    (46, 52, "Multimeter", 0x20),
+    (244, 52, "Oscilloscope", 0x21),
+    (46, 166, "Signal", 0x22),
+    (244, 166, "Settings", 0x23),
+];
+
+/// Pressed menu tile / row: the stock tile style's second colour
+/// (gui_v2_6.h, style 0x0806c754: bg 0x2146, pressed 0x4419; its role is
+/// the RE note's guess).
+const M_PRESSED: Color = tone::PRESS;
+
+pub fn main_menu(combo: &str) {
+    lcd::fill_rect(0, 0, lcd::W, lcd::H, M_BG);
+    for i in 0..6 {
+        menu_item(i, combo, false);
+    }
+}
+
+/// Menu item `i` (as `main_menu_hit`: tiles 0..3, the combined-view row 4,
+/// the gallery row 5), normal or pressed (ui-review #11: from touch-down).
+pub fn menu_item(i: usize, combo: &str, pressed: bool) {
+    let bg = if pressed { M_PRESSED } else { M_TILE };
+    sf::rbox(menu_item_rect(i), 8, bg, M_BG);
+    if let Some(&(x, y, name, icon)) = TILES.get(i) {
+        let g = char::from_u32(icon).unwrap_or(' ');
+        let mut b = [0u8; 4];
+        sf::glyphs(ICONS, rect(x + 79, y + 25, 30, 30), g.encode_utf8(&mut b), if pressed { STATUS_FG } else { tone::LILAC }, bg, 8, 0);
+        crate::ui::zh::glyphs(sf::TEXT22, rect(x, y + 58, 190, 27), name, STATUS_FG, bg, 8, 0);
+    } else if i == 5 {
+        // Gallery row above the tiles (FR-16).
+        crate::ui::zh::glyphs(sf::TEXT22, rect(46, 10, 388, 34), "Gallery: screenshots and logs", STATUS_FG, bg, 8, 0);
+    } else {
+        let mut t = [0u8; 48];
+        let pre = b"Combined view: ";
+        t[..pre.len()].copy_from_slice(pre);
+        let k = combo.len().min(48 - pre.len());
+        t[pre.len()..pre.len() + k].copy_from_slice(&combo.as_bytes()[..k]);
+        crate::ui::zh::glyphs(sf::TEXT22, rect(46, 280, 388, 34), core::str::from_utf8(&t[..pre.len() + k]).unwrap_or(""), STATUS_FG, bg, 8, 0);
+    }
+}
+
+/// Box of main-menu item `i` (`menu_item`): a tile, 5 the Gallery row,
+/// else the combined-view row.
+fn menu_item_rect(i: usize) -> sf::Rect {
+    match TILES.get(i) {
+        Some(&(x, y, _, _)) => rect(x, y, 190, 106),
+        None if i == 5 => rect(46, 10, 388, 34),
+        None => rect(46, 280, 388, 34),
+    }
+}
+
+/// Which tile (0..3) or the combined-view row (4) a touch hits.
+pub fn main_menu_hit(x: u16, y: u16) -> Option<usize> {
+    let (x, y) = (x as i16, y as i16);
+    for (i, (tx, ty, _, _)) in TILES.iter().enumerate() {
+        // 4 px of slop: the 8 px gaps between tiles split between them.
+        if x >= *tx - 4 && x < tx + 194 && y >= *ty - 4 && y < ty + 110 {
+            return Some(i);
+        }
+    }
+    if (42..438).contains(&x) && (276..318).contains(&y) {
+        return Some(4);
+    }
+    if (42..438).contains(&x) && (6..48).contains(&y) {
+        return Some(5);
+    }
+    None
+}
+
+/// System settings, grouped as the stock's (owner 2026-10-30): a column of
+/// section tabs on the left, the selected section's rows on the right, 45 px
+/// per tab and row (the stock's Settings screen, user manual 4.1, has 40). "Back"
+/// is the tappable title bar (`title_back_hit`), straight to the menu.
+///
+/// Every setting has an id (`S_*`, the index into `SET_NAMES` and into the
+/// value array `settings` takes); `SET_TABS` lists each section's rows.
+pub const S_DIM: u8 = 0;
+pub const S_SHUTDOWN: u8 = 1;
+/// -/+ stepper rows (ui-review #12): 10 % steps, no wrap-around.
+pub const S_BACKLIGHT: u8 = 2;
+pub const S_VOLUME: u8 = 3;
+pub const S_BT: u8 = 4;
+pub const S_START: u8 = 5;
+pub const S_RAILS: u8 = 6;
+/// FR-05: the DMM rate / smoothing; UF-30: the DMM page's bargraph /
+/// history row.
+pub const S_RATE: u8 = 7;
+pub const S_SMOOTH: u8 = 8;
+pub const S_DMM_ROW: u8 = 9;
+pub const S_TEMP_UNIT: u8 = 10;
+pub const S_SWIPE: u8 = 11;
+pub const S_PRESS: u8 = 12;
+pub const S_TAP_STEP: u8 = 13;
+/// Opens the help pages (UF-29).
+pub const S_HELP: u8 = 14;
+/// The wrong-connection alerts (sentinel.rs; ON = all, A-JACK only, OFF).
+pub const S_JACK: u8 = 15;
+/// The danger alarm (danger.rs, doc 4.10: Loud / Volume / Off).
+pub const S_ALARM: u8 = 16;
+/// The USB disk mode (decisions-2026-10-22 #6: vwrite.rs, volatile,
+/// applies at the next USB plug).
+pub const S_USB: u8 = 17;
+/// The burden voltage readout of the A functions (doc 3.15; default OFF =
+/// the stock aux row).
+pub const S_BURDEN: u8 = 18;
+/// Opens the Device / About page (the stock section 6).
+pub const S_DEVICE: u8 = 19;
+/// Opens the touch test page (app_touchtest.rs).
+pub const S_TOUCH: u8 = 20;
+/// The accuracy label (../docs/dmm-accuracy.md; default ON).
+pub const S_ACC: u8 = 21;
+/// Ohm readings below 0 (Dmm::ohm_neg; default OFF).
+pub const S_OHM_NEG: u8 = 22;
+/// "Mode Remember" (the stock's name, Other Settings; default OFF as the
+/// stock): ON restarts the multimeter after a power-off as it was (app.rs
+/// `restore`).
+pub const S_REMEMBER: u8 = 23;
+pub const S_LANG: u8 = 24;
+/// Number of settings (the value array's length).
+pub const SET_N: usize = 25;
+
+// Store offsets from the end, followed by UTF-8 bytes. Each table
+// holds at most 255 bytes of text. No pointers or runtime allocation.
+pub(crate) const fn pack_labels<const N: usize>(labels: &[&str]) -> [u8; N] {
+    let mut out = [0; N];
+    let mut pos = labels.len() + 1;
+    assert!(N - pos <= 255);
+    let mut i = 0;
+    while i < labels.len() {
+        out[i] = (N - pos) as u8;
+        let b = labels[i].as_bytes();
+        let mut j = 0;
+        while j < b.len() {
+            out[pos] = b[j];
+            pos += 1;
+            j += 1;
+        }
+        i += 1;
+    }
+    assert!(pos == N);
+    out
+}
+
+#[inline(never)]
+pub(crate) fn packed_label(bytes: &'static [u8], i: usize) -> &'static str {
+    let lo = bytes.len() - bytes[i] as usize;
+    let hi = bytes.len() - bytes[i + 1] as usize;
+    core::str::from_utf8(&bytes[lo..hi]).unwrap_or("")
+}
+
+const fn help_labels<const N: usize>(p: usize) -> [&'static str; N] {
+    let rows = HELP[p].1;
+    assert!(rows.len() * 2 + 2 == N);
+    let mut out = [""; N];
+    let mut i = 0;
+    while i < rows.len() {
+        out[i * 2] = rows[i].0;
+        out[i * 2 + 1] = rows[i].1;
+        i += 1;
+    }
+    out[N - 2] = "Tap: next page";
+    out[N - 1] = HELP[(p + 1) % HELP.len()].0;
+    out
+}
+
+const SET_LABELS: [u8; 269] = pack_labels(&SET_NAMES);
+
+/// Row labels by id. In the Scope section without the "Scope" prefix.
+pub const SET_NAMES: [&str; SET_N] = [
+    "Dim screen", "Shutdown", "Backlight", "Key/alert volume", "Bluetooth", "Start page", "Analog power",
+    "DMM rate", "Smoothing", "DMM row", "Temp unit", "Swipe", "Press effect", "Tap step", "Help", "Jack alerts",
+    "Danger alarm", "USB disk", "Burden voltage", "Device info", "Touch test", "Accuracy", "Negative ohm",
+    "Mode Remember", "Language",
+];
+
+/// The sections: tab name, rows (ids, top to bottom; at most SET_ROWS_MAX).
+/// "Other" as the stock's Other Settings (USB, Bluetooth, Mode Remember
+/// there) with its Device section and our help / touch test pages.
+pub const SET_TABS: [(&str, &[u8]); 6] = [
+    ("Display", &[S_BACKLIGHT, S_DIM, S_START, S_DMM_ROW]),
+    ("Alerts", &[S_VOLUME, S_ALARM, S_JACK]),
+    ("Power", &[S_SHUTDOWN, S_RAILS, S_REMEMBER]),
+    ("Multimeter", &[S_RATE, S_SMOOTH, S_TEMP_UNIT, S_BURDEN, S_ACC, S_OHM_NEG]),
+    ("Scope", &[S_SWIPE, S_PRESS, S_TAP_STEP]),
+    ("Other", &[S_BT, S_USB, S_DEVICE, S_TOUCH, S_HELP, S_LANG]),
+];
+/// The section of the USB disk row (its value follows the bus), the
+/// Device / touch test / help rows (their pages return to it).
+pub const TAB_OTHER: u8 = 5;
+
+/// Rows that open a page (a ">" instead of a value).
+pub fn set_opens(id: u8) -> bool {
+    matches!(id, S_HELP | S_DEVICE | S_TOUCH)
+}
+
+/// Rows with a -/+ stepper.
+pub fn set_is_stepper(id: u8) -> bool {
+    matches!(id, S_BACKLIGHT | S_VOLUME)
+}
+
+/// The "USB disk" setting's value: the mode asked for, "(replug)" while the
+/// one in force differs (a host reads the WP bit when it mounts).
+pub fn usb_disk_name(ro_now: bool, ro_want: bool) -> &'static str {
+    match (ro_want, ro_now == ro_want) {
+        (true, true) => "Files live",
+        (false, true) => "PC can edit",
+        (true, false) => "Files live (replug)",
+        (false, false) => "PC can edit (replug)",
+    }
+}
+
+/// Pressed feedback on the list pages (ui-review #11): `row`, `part` (0 the
+/// row, -1 / +1 its stepper's "-" / "+" key), `on` (pressed / released).
+#[derive(Clone, Copy, PartialEq)]
+pub struct RowPress {
+    pub row: u8,
+    pub part: i8,
+    pub on: bool,
+}
+
+/// While set, the list pages (`list_page`, `settings`, `record_page`)
+/// repaint only that row or key (app.rs: the page's own draw call with its
+/// texts, no full repaint). 0 = off; else on << 17 | 1 << 16 | (part + 1)
+/// << 8 | row.
+static ROW_ONLY: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+pub fn set_row_only(p: Option<RowPress>) {
+    let v = p.map_or(0, |p| 1 << 16 | (p.on as u32) << 17 | (((p.part + 1) as u8 as u32) << 8) | p.row as u32);
+    ROW_ONLY.store(v, core::sync::atomic::Ordering::Relaxed);
+}
+
+fn row_only() -> Option<RowPress> {
+    let v = ROW_ONLY.load(core::sync::atomic::Ordering::Relaxed);
+    (v != 0).then(|| RowPress { row: v as u8, part: ((v >> 8) & 0xFF) as i8 - 1, on: v & (1 << 17) != 0 })
+}
+
+/// The box pressed item `t` of `view` covers (app_press.rs draws it pressed
+/// / released in one strip pass, nothing outside it); None: the view's
+/// items are drawn directly.
+pub fn press_rect(view: View, t: RowPress) -> Option<sf::Rect> {
+    let row = t.row as usize;
+    let key = |r: sf::Rect, minus: i16, plus: i16, w: i16, m: i16| rect(if t.part < 0 { minus } else { plus }, r.y + m, w, r.h - 2 * m);
+    Some(match view {
+        View::Menu => menu_item_rect(row),
+        View::Settings if t.row & 0x80 != 0 => st_tab(row & 0x7F),
+        View::Settings if t.part == 0 => st_row(row),
+        View::Settings => key(st_row(row), ST_MINUS_X, ST_PLUS_X, ST_KEY_W, 4),
+        View::Limits => set_row(row),
+        View::Record if t.part == 0 => set_row(row),
+        View::Record => key(set_row(row), REC_STEP_MINUS_X, STEP_PLUS_X, STEP_KEY_W, 3),
+        _ => return None,
+    })
+}
+
+/// Pressed stepper key / Start button (already the accent colour): the
+/// stock popups' pressed colour (stock/re/stock-ui-notes/popups.md).
+const KEY_PRESSED: Color = tone::PRESS;
+
+/// Settings/menu-page title bar: 40 px, bg BTN (stock gui_v2_6.h:101).
+pub const PAGE_BAR_H: i16 = 40;
+/// Settings list geometry (vendor rows are ~37 px, gui_v2_6.h:109): 9 rows
+/// at pitch 30 fit the 320 px panel (44 + 8 * 30 + 27 = 311).
+const SET_Y0: i16 = 44;
+const SET_PITCH: i16 = 30;
+const SET_ROW_H: i16 = 27;
+const SET_ROWS: usize = 9;
+/// Row `i` outer box. Shared by `settings()` and `settings_hit()` so the render
+/// and the touch map cannot drift.
+fn set_row(i: usize) -> sf::Rect {
+    rect(8, SET_Y0 + i as i16 * SET_PITCH, 464, SET_ROW_H)
+}
+
+/// Draw the shared menu-page title bar with a left "< Back" affordance; the
+/// whole bar is the back target (`title_back_hit`).
+fn page_title(title: &str) {
+    lcd::fill_rect(0, 0, lcd::W, PAGE_BAR_H as u16, BAR);
+    // Centred on the screen; a title that would come closer than 28 px
+    // (two word spaces) to "< Back" starts that far after it instead ("Help
+    // 5/7: Record + alerts" ran into it: device check 92fb8fa).
+    let w = crate::ui::zh::text_width(sf::TEXT22, title, 0);
+    let back = BAR_X + 3 + crate::ui::zh::text_width(sf::TEXT22, "< Back", 0) + 28;
+    if (480 - w) / 2 >= back {
+        crate::ui::zh::glyphs(sf::TEXT22, rect(0, 0, 480, PAGE_BAR_H), title, STATUS_FG, BAR, 8, 0);
+    } else {
+        crate::ui::zh::glyphs(sf::TEXT22, rect(back, 0, 476 - back, PAGE_BAR_H), title, STATUS_FG, BAR, 1, 0);
+    }
+    crate::ui::zh::glyphs(sf::TEXT22, rect(BAR_X + 3, 0, 110, PAGE_BAR_H), "< Back", STATUS_FG, BAR, 1, 0);
+}
+
+/// A tap on the title bar is "go back".
+pub fn title_back_hit(y: u16) -> bool {
+    (y as i16) < PAGE_BAR_H
+}
+
+/// Stepper keys of a list-page row (x of "-", "+"), value between them
+/// (the Record page).
+const STEP_PLUS_X: i16 = 410;
+const STEP_KEY_W: i16 = 54;
+
+/// Settings geometry: tabs x 4..124, rows x 130..476, both 42 px tall at a
+/// 45 px pitch from y 44 (6 of them end at 311; the touch target is the
+/// whole 45 px: the stock rows are 40).
+const ST_Y0: i16 = 44;
+const ST_PITCH: i16 = 45;
+const ST_H: i16 = 42;
+const ST_TAB_X: i16 = 4;
+const ST_TAB_W: i16 = 120;
+/// Tab label's left padding.
+const ST_TAB_PAD: i16 = 5;
+/// Touch split between the tab column and the rows.
+const ST_SPLIT: u16 = 127;
+const ST_ROW_X: i16 = 130;
+const ST_ROW_W: i16 = 346;
+/// The rows' text: label from x 138, value right-aligned to 470 (the stock
+/// TEXT22's 11 px cells: "Burden voltage  ON (A, mA, uA)" needs the room).
+const ST_TXT_X: i16 = ST_ROW_X + 8;
+const ST_TXT_END: i16 = ST_ROW_X + ST_ROW_W - 6;
+/// A stepper row's keys ("-" at ST_MINUS_X, "+" at ST_PLUS_X) and value
+/// between them.
+const ST_KEY_W: i16 = 40;
+const ST_PLUS_X: i16 = ST_TXT_END - ST_KEY_W;
+const ST_MINUS_X: i16 = ST_PLUS_X - 4 - 56 - 4 - ST_KEY_W;
+/// Most rows a section can have (and most sections).
+pub const SET_ROWS_MAX: usize = 6;
+const _: () = {
+    let mut i = 0;
+    while i < SET_TABS.len() {
+        assert!(SET_TABS[i].1.len() <= SET_ROWS_MAX);
+        i += 1;
+    }
+    assert!(SET_TABS.len() <= SET_ROWS_MAX);
+};
+
+/// Tab `i` / row `i` boxes. Shared by `settings()` and `settings_hit()` so
+/// the render and the touch map cannot drift.
+fn st_tab(i: usize) -> sf::Rect {
+    rect(ST_TAB_X, ST_Y0 + i as i16 * ST_PITCH, ST_TAB_W, ST_H)
+}
+
+fn st_row(i: usize) -> sf::Rect {
+    rect(ST_ROW_X, ST_Y0 + i as i16 * ST_PITCH, ST_ROW_W, ST_H)
+}
+
+/// The Settings screen with section `tab` selected; `vals` = the value
+/// text of every setting, by id (SET_N). In `set_row_only` mode only the
+/// pressed / released tab (row 0x80 | tab), row or stepper key.
+pub fn settings(tab: u8, vals: &[&str]) {
+    if cfg!(not(target_os = "none")) {
+        assert_eq!(vals.len(), SET_N, "settings: one value per setting");
+    }
+    let tab = (tab as usize).min(SET_TABS.len() - 1);
+    let only = row_only();
+    if only.is_none() {
+        page_title("Settings");
+        lcd::fill_rect(0, PAGE_BAR_H as u16, lcd::W, lcd::H - PAGE_BAR_H as u16, M_BG);
+    }
+    for (i, (name, _)) in SET_TABS.iter().enumerate() {
+        let pressed = match only {
+            None => false,
+            Some(p) if p.row == 0x80 | i as u8 => p.on,
+            Some(_) => continue,
+        };
+        let bg = if pressed { K_SEL } else if i == tab { tone::PICK } else { M_TILE };
+        let r = st_tab(i);
+        sf::rbox(r, 6, bg, M_BG);
+        // Left-aligned, 5 px in: "Multimeter" (110 px in the stock
+        // TEXT22) keeps 1.5 word spaces to the row labels.
+        crate::ui::zh::glyphs(sf::TEXT22, rect(r.x + ST_TAB_PAD, r.y, r.w - ST_TAB_PAD - 2, r.h), name, tone::on(bg), bg, 1, 0);
+    }
+    for (i, &id) in SET_TABS[tab].1.iter().enumerate() {
+        let v = vals.get(id as usize).copied().unwrap_or("");
+        let r = st_row(i);
+        if set_is_stepper(id) {
+            st_stepper(i, id, v, only);
+            continue;
+        }
+        let (bg, vfg) = match only {
+            None => (M_TILE, M_ACCENT),
+            Some(p) if p.row as usize == i && p.part == 0 => if p.on { (K_SEL, STATUS_FG) } else { (M_TILE, M_ACCENT) },
+            Some(_) => continue,
+        };
+        sf::rbox(r, 6, bg, M_BG);
+        let name = packed_label(&SET_LABELS, id as usize);
+        let lw = crate::ui::zh::text_width(sf::TEXT22, name, 0);
+        crate::ui::zh::glyphs(sf::TEXT22, rect(ST_TXT_X, r.y, lw + 2, r.h), name, STATUS_FG, bg, 1, 0);
+        // The value right-aligned (the stock's ON / OFF at the right end);
+        // a row that opens a page: ">".
+        let vx = ST_TXT_X + lw + 12;
+        let v = if set_opens(id) { ">" } else { v };
+        crate::ui::zh::glyphs(sf::TEXT22, rect(vx, r.y, ST_TXT_END - vx, r.h), v, if set_opens(id) { STATUS_FG } else { vfg }, bg, 4, 0);
+    }
+}
+
+/// Stepper row `i` (setting `id`): label, "-" key, value, "+" key.
+fn st_stepper(i: usize, id: u8, val: &str, only: Option<RowPress>) {
+    if only.is_some_and(|p| p.row as usize != i) {
+        return;
+    }
+    let r = st_row(i);
+    if only.is_none() {
+        sf::rbox(r, 6, M_TILE, M_BG);
+        let name = packed_label(&SET_LABELS, id as usize);
+        crate::ui::zh::glyphs(sf::TEXT22, rect(ST_TXT_X, r.y, ST_MINUS_X - 4 - ST_TXT_X, r.h), name, STATUS_FG, M_TILE, 1, 0);
+        let vx = ST_MINUS_X + ST_KEY_W + 4;
+        crate::ui::zh::glyphs(sf::TEXT22, rect(vx, r.y, ST_PLUS_X - 4 - vx, r.h), val, M_ACCENT, M_TILE, 8, 0);
+    }
+    for (d, x, t) in [(-1, ST_MINUS_X, "-"), (1, ST_PLUS_X, "+")] {
+        let bg = match only {
+            None => tone::ACTION,
+            Some(p) if p.part == d => if p.on { KEY_PRESSED } else { tone::ACTION },
+            Some(_) => continue,
+        };
+        let k = rect(x, r.y + 4, ST_KEY_W, r.h - 8);
+        sf::rbox(k, 4, bg, M_TILE);
+        crate::ui::zh::glyphs(sf::TEXT22, k, t, STATUS_FG, bg, 8, 0);
+    }
+}
+
+/// What a touch on the Settings screen hits.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum SetHit {
+    /// Section tab `i`.
+    Tab(u8),
+    /// Row `i` of the shown section (`SET_TABS[tab].1[i]`).
+    Row(usize),
+}
+
+/// The tab or row under a touch at (x, y) below the title bar, `tab`
+/// shown. Each target owns the 2 px gap below it: 40 px tall.
+pub fn settings_hit(tab: u8, x: u16, y: u16) -> Option<SetHit> {
+    let y = y as i16 - (ST_Y0 - (ST_PITCH - ST_H) / 2);
+    if y < 0 {
+        return None;
+    }
+    let i = (y / ST_PITCH) as usize;
+    if x < ST_SPLIT {
+        (i < SET_TABS.len()).then_some(SetHit::Tab(i as u8))
+    } else {
+        let id = settings_id(tab.min(SET_TABS.len() as u8 - 1), i)?;
+        ((x as i16) >= set_value_x(id)).then_some(SetHit::Row(i))
+    }
+}
+
+/// Left edge of a row's touch target (owner 2026-10-30: the setting's name
+/// is not a target): the value from half the 12 px gap after the label to
+/// the row's right end; on a stepper row the "-" key's left edge less 6 px;
+/// a row that opens a page (">") is a target all over (owner 2026-11-01).
+pub fn set_value_x(id: u8) -> i16 {
+    if set_opens(id) {
+        ST_SPLIT as i16
+    } else if set_is_stepper(id) {
+        ST_MINUS_X - 6
+    } else {
+        ST_TXT_X + crate::ui::zh::text_width(sf::TEXT22, packed_label(&SET_LABELS, id as usize), 0) + 6
+    }
+}
+
+/// The setting id of row `row` in section `tab`.
+pub fn settings_id(tab: u8, row: usize) -> Option<u8> {
+    SET_TABS.get(tab as usize)?.1.get(row).copied()
+}
+
+/// A tap at `x` on a stepper row: -1 (left of the value's centre: the
+/// "-" key) or +1.
+pub fn settings_step(x: u16) -> i8 {
+    if (x as i16) < (ST_MINUS_X + ST_KEY_W + ST_PLUS_X) / 2 { -1 } else { 1 }
+}
+
+/// A settings-style page: title bar with "< Back", up to SET_ROWS rows of
+/// label + value (SET_* geometry; `settings_hit` / `list_hit` map touches).
+pub fn list_page(title: &str, names: &[&str], vals: &[&str]) {
+    // One value per row (the 26d64d4 row mis-mapping); host builds only
+    // (ui-render), compiled away on the device.
+    if cfg!(not(target_os = "none")) {
+        assert_eq!(vals.len(), names.len(), "list_page {title}: values vs rows");
+    }
+    let only = row_only();
+    if only.is_none() {
+        page_title(title);
+        lcd::fill_rect(0, PAGE_BAR_H as u16, lcd::W, lcd::H - PAGE_BAR_H as u16, M_BG);
+    }
+    for (i, name) in names.iter().enumerate().take(SET_ROWS) {
+        // Pressed: the keypads' pressed colour, the value white on it.
+        let (bg, vfg) = match only {
+            None => (M_TILE, M_ACCENT),
+            Some(p) if p.row as usize == i && p.part == 0 => if p.on { (K_SEL, STATUS_FG) } else { (M_TILE, M_ACCENT) },
+            Some(_) => continue,
+        };
+        let r = set_row(i);
+        sf::rbox(r, 6, bg, M_BG);
+        // Label then value kept close together (value left-aligned just past a
+        // 190 px label column) instead of flung to the far right edge.
+        crate::ui::zh::glyphs(sf::TEXT22, rect(r.x + 12, r.y, 190, r.h), name, STATUS_FG, bg, 1, 0);
+        crate::ui::zh::glyphs(sf::TEXT22, rect(r.x + 202, r.y, 250, r.h), vals[i], vfg, bg, 1, 0);
+    }
+}
+
+/// "-" key at `minus_x`, value, "+" key (STEP_PLUS_X) in settings row `i`.
+/// In `set_row_only` mode only the pressed / released key.
+fn set_stepper(i: usize, val: &str, minus_x: i16) {
+    let only = row_only();
+    if only.is_some_and(|p| p.row as usize != i) {
+        return;
+    }
+    let r = set_row(i);
+    for (d, x) in [(-1, minus_x), (1, STEP_PLUS_X)] {
+        let bg = match only {
+            None => tone::ACTION,
+            Some(p) if p.part == d => if p.on { KEY_PRESSED } else { tone::ACTION },
+            Some(_) => continue,
+        };
+        let k = rect(x, r.y + 3, STEP_KEY_W, r.h - 6);
+        sf::rbox(k, 4, bg, M_TILE);
+        // TEXT22's "-" / "+" (9 x 1, 9 x 11 px) drawn as bars: its 22 px
+        // cell centred in the 21 px key wrote a row above it.
+        let (cx, cy) = ((k.x + k.w / 2) as u16, (k.y + k.h / 2) as u16);
+        lcd::fill_rect(cx - 5, cy, 9, 1, STATUS_FG);
+        if d > 0 {
+            lcd::fill_rect(cx - 1, cy - 5, 1, 11, STATUS_FG);
+        }
+    }
+    if only.is_some() {
+        return;
+    }
+    let vx = minus_x + STEP_KEY_W + 6;
+    crate::ui::zh::glyphs(sf::TEXT22, rect(vx, r.y, step_value_w(minus_x), r.h), val, M_ACCENT, M_TILE, 8, 0);
+}
+
+/// Width of a stepper's value box between the "-" key at `minus_x` and "+".
+pub const fn step_value_w(minus_x: i16) -> i16 {
+    STEP_PLUS_X - 6 - (minus_x + STEP_KEY_W + 6)
+}
+
+/// The Record page's "-" keys sit further left (its labels are short):
+/// "Every reading" / "Until stopped" (143 px) need more than Settings 1's
+/// 134 px value box.
+pub const REC_STEP_MINUS_X: i16 = 150;
+
+/// Settings' Backlight stepper: the next value on the 10, 15, 25 ... 95, 100
+/// grid above (`dir` > 0) or below the current one, so 10 + goes to 15 and
+/// 100 - to 95 (the manual's list); an off-grid value (an old settings file)
+/// joins the grid on the first step.
+pub fn backlight_step(cur: u8, dir: i8) -> u8 {
+    const GRID: [u8; 11] = [10, 15, 25, 35, 45, 55, 65, 75, 85, 95, 100];
+    if dir > 0 {
+        GRID.iter().copied().find(|&g| g > cur).unwrap_or(100)
+    } else {
+        GRID.iter().rev().copied().find(|&g| g < cur).unwrap_or(10)
+    }
+}
+
+/// A tap at `x` on a Record page stepper row: -1 (left of the value's
+/// centre: the label and the "-" key) or +1.
+pub fn record_step(x: u16) -> i8 {
+    step_dir(x, REC_STEP_MINUS_X)
+}
+
+fn step_dir(x: u16, minus_x: i16) -> i8 {
+    let mid = (minus_x + STEP_KEY_W + STEP_PLUS_X) / 2;
+    if (x as i16) < mid { -1 } else { 1 }
+}
+
+/// Row of a `list_page` with `n` rows under a touch at `y`.
+pub fn list_hit(y: u16, n: usize) -> Option<usize> {
+    // Each row owns the gap rows around it (half above, half below): a
+    // fingertip that lands between two rows still picks the nearer one.
+    let y = y as i16 - (SET_Y0 - (SET_PITCH - SET_ROW_H) / 2);
+    if y < 0 {
+        return None;
+    }
+    let i = (y / SET_PITCH) as usize;
+    if i < n.min(SET_ROWS) { Some(i) } else { None }
+}
+
+/// Rows of the DMM Hold & Limits page (View::Limits). The ninth, "Record",
+/// opens the Record page (View::Record; 9 rows at the settings pitch fit:
+/// 44 + 8 x 30 + 27 = 311): the way there for continuity, diode and
+/// frequency, which have no range page and so no Record button.
+pub const LIMIT_ROWS: [&str; 9] = [
+    "Auto Hold", "Limits", "Upper limit", "Lower limit", "Upper = reading", "Lower = reading", "Clear limits",
+    "Fail beep", "Record",
+];
+
+/// Record page rows (decision 2026-10-22 #1): interval, On change
+/// threshold and duration with -/+ steppers (as Settings 1), the free-time
+/// estimate, Start / Stop.
+pub const RECORD_ROWS: [&str; 5] = ["Interval", "Change", "Duration", "Free", ""];
+/// Rows with a stepper on the Record page.
+pub const REC_STEP_ROWS: [usize; 3] = [0, 1, 2];
+/// Value texts of csvlog::INTERVALS_S / DURATIONS_S; the last interval,
+/// "Fast", is the fast logger (fastlog.rs: raw AD1 / AD2 samples to
+/// LOGS/FASTnnn.DLG at the LOG:OSR / LOG:SRATe rate; App::rec_fast).
+/// "On change" is csvlog::ON_CHANGE.
+pub const REC_INTERVALS: [&str; 6] = ["Every reading", "1 s", "10 s", "1 min", "On change", "Fast"];
+/// Index of "Fast" in REC_INTERVALS.
+pub const REC_FAST: usize = 5;
+/// Texts of csvlog::CHANGES (the On change threshold, % of full scale).
+pub const REC_CHANGES: [&str; 3] = ["0.1 %", "1 %", "5 %"];
+pub const REC_DURATIONS: [&str; 5] = ["Until stopped", "10 min", "1 h", "8 h", "24 h"];
+/// Record page row of the Start / Stop button.
+pub const REC_START_ROW: usize = 4;
+
+/// The Record page: title bar, interval / duration steppers, the estimate
+/// (`free`: "about N h left" at the interval, or why there is none), Start / Stop
+/// (a filled row: accent Start, red Stop while recording). `vals` =
+/// interval, threshold, duration texts.
+pub fn record_page(vals: [&str; 3], free: &str, recording: bool) {
+    let names = RECORD_ROWS;
+    list_page("Record", &names[..4], &["", "", "", free]);
+    for (i, v) in REC_STEP_ROWS.iter().zip(vals) {
+        set_stepper(*i, v, REC_STEP_MINUS_X);
+    }
+    let only = row_only();
+    if only.is_some_and(|p| p.row as usize != REC_START_ROW) {
+        return;
+    }
+    let r = set_row(REC_START_ROW);
+    let (t, bg) = if recording { ("Stop recording", 0xF800) } else { ("Start recording", tone::ACTION) };
+    let bg = if only.is_some_and(|p| p.on) { KEY_PRESSED } else { bg };
+    sf::rbox(r, 6, bg, M_BG);
+    crate::ui::zh::glyphs(sf::TEXT22, r, t, STATUS_FG, bg, 8, 0);
+}
+
+pub fn view_name(v: View) -> &'static str {
+    match v {
+        View::Dmm => "Multimeter",
+        View::Scope => "Oscilloscope",
+        View::Gen => "Signal",
+        View::DmmScope => "DMM + Scope",
+        View::Menu => "Main menu",
+        View::Settings => "Settings",
+        View::Range => "Range",
+        View::Keypad => "Keypad",
+        View::Device => "Device",
+        View::Limits => "Hold & Limits",
+        View::Record => "Record",
+        View::Gallery => "Gallery",
+        View::Help => "Help",
+        View::Inrush => "Inrush",
+        View::TouchTest => "Touch test",
+        View::Decode => "Decode log",
+    }
+
+}
+
+/// On-device help (UF-29: owners have no manual; gestures, resets and limits
+/// were undiscoverable). Pages of (topic, what it does) rows in the settings
+/// list style; a tap below the title bar turns the page, the title bar or
+/// MENU goes back. The essentials only (region B audit #9: the old seven
+/// pages were 1.4 KB of region B text); the manual has the rest.
+pub const HELP: [(&str, &[(&str, &str)]); 2] = [
+    (
+        "Gestures",
+        &[
+            ("Swipe left / right", "Change view"),
+            ("Swipe down (DMM)", "Record on / off"),
+            ("3 fingers down", "Screenshot"),
+            ("2 fingers down", "Power off"),
+            ("Scope: drag marker", "Move that marker"),
+            ("Scope: side drag", "Trigger position"),
+            ("Scope: drag up/down", "Selected item"),
+        ],
+    ),
+    (
+        "Keys",
+        &[
+            ("MENU", "Menu / back"),
+            ("RUN", "Hold; run / stop"),
+            ("AUTO", "Autorange"),
+            ("MF", "Range / menu"),
+            ("Power key twice", "Touch lock"),
+        ],
+    ),
+];
+
+/// Help page `page` (0..HELP.len()): title "Help n/N: topic", the rows as
+/// the settings list (wider topic column: HELP_COL), the last row says
+/// what a tap does.
+/// The topic's box ends HELP_GAP before the value column: with the glyphs'
+/// blank edge column >= 1.5 TEXT22 word spaces of ink between them
+/// (closer, "Power key held 1.5 s Power off" read as one line; device
+/// check 92fb8fa; ui-render's line rule).
+pub const HELP_COL: i16 = 228;
+pub const HELP_GAP: i16 = 19;
+#[inline(never)] // .cold (link-native.x): not inlined into the hot caller
+pub fn help_page(page: usize) {
+    let p = page % HELP.len();
+    page_title(if p == 0 { "Help 1/2: Gestures" } else { "Help 2/2: Keys" });
+    lcd::fill_rect(0, PAGE_BAR_H as u16, lcd::W, lcd::H - PAGE_BAR_H as u16, M_BG);
+    const FIRST: [u8; 240] = pack_labels(&help_labels::<16>(0));
+    const SECOND: [u8; 121] = pack_labels(&help_labels::<12>(1));
+    let words: &[u8] = if p == 0 { &FIRST } else { &SECOND };
+    for i in 0..(if p == 0 { HELP[0].1.len() } else { HELP[1].1.len() } + 1).min(SET_ROWS) {
+        let name = packed_label(words, i * 2);
+        let val = packed_label(words, i * 2 + 1);
+        let r = set_row(i);
+        sf::rbox(r, 6, M_TILE, M_BG);
+        let fg = if i + 1 == SET_ROWS { M_ACCENT } else { STATUS_FG };
+        crate::ui::zh::glyphs(sf::TEXT22, rect(r.x + 12, r.y, HELP_COL - HELP_GAP, r.h), name, fg, M_TILE, 1, 0);
+        crate::ui::zh::glyphs(sf::TEXT22, rect(r.x + 12 + HELP_COL, r.y, r.w - 15 - HELP_COL, r.h), val, M_ACCENT, M_TILE, 1, 0);
+    }
+}
+
+/// opendm40 firmware version (ident.rs, the same as *IDN?). This is the
+/// replacement firmware's own version, NOT the stock "Software V2.6".
+pub const FW_VERSION: &str = crate::ident::VERSION;
+
+/// Width of the Device page's value column (`device_page`).
+const DEVICE_VALUE_W: i16 = 260;
+
+/// The Device page's "Software" value: "opendm40 <version>", or the version
+/// alone when that is wider than the value column (a CI pull request build,
+/// e.g. 0.3.2-pr148.1a2b3c4).
+pub fn device_software(buf: &mut [u8; 48]) -> &str {
+    let pre = b"opendm40 ";
+    let v = FW_VERSION.as_bytes();
+    let n = (pre.len() + v.len()).min(buf.len());
+    buf[..pre.len()].copy_from_slice(pre);
+    buf[pre.len()..n].copy_from_slice(&v[..n - pre.len()]);
+    match core::str::from_utf8(&buf[..n]) {
+        Ok(s) if crate::ui::zh::text_width(sf::TEXT22, s, 0) <= DEVICE_VALUE_W - 8 => s,
+        _ => FW_VERSION,
+    }
+}
+
+/// Device / About page (stock gui_v2_6.h section 6: Vendor / Web / Model / SN /
+/// versions, panel 0x08074a10 as left-aligned "label:value" lines). Rendered
+/// in the opendm40 settings style (title bar + rows) so it matches the other
+/// menu pages. `lines` are (label, value) pairs built by the caller.
+#[inline(never)] // .cold (link-native.x): page draw
+pub fn device_page(lines: &[(&str, &str)]) {
+    page_title("Device");
+    lcd::fill_rect(0, PAGE_BAR_H as u16, lcd::W, lcd::H - PAGE_BAR_H as u16, M_BG);
+    for (i, (label, value)) in lines.iter().enumerate() {
+        // Eight rows end 4 px above the screen edge.
+        let y = 48 + i as i16 * 34;
+        sf::rbox(rect(8, y, 464, 30), 6, M_TILE, M_BG);
+        crate::ui::zh::glyphs(sf::TEXT22, rect(20, y, 180, 30), label, STATUS_FG, M_TILE, 1, 0);
+        crate::ui::zh::glyphs(sf::TEXT22, rect(200, y, DEVICE_VALUE_W, 30), value, M_ACCENT, M_TILE, 1, 0);
+    }
+}
+
+
+#[path="zh.rs"] pub mod zh;
+#[path = "lilac_colors.rs"]
+mod tone;
+
+// In flash: no SPI or disk arena access while drawing strips or a live trace.
+
+#[inline]
+pub(crate) fn wd_badge_idx(x:u16,y:u16)->usize{
+    ((crate::dragon_art::mark_byte((y*30+x/2) as usize)>>((x&1)*4))&15) as usize
+}
+#[inline]
+pub(crate) fn wd_badge_pixel(x:u16,y:u16)->Color{
+    const P:[u16;16]=[BG,BG,0x2909,0x398c,0x49ef,0x6271,0x7313,0x83b5,
+                      0x9437,0xa4b9,0xb53b,0xc5bd,0xd63e,0xe6bf,0xef5f,0xffff];
+    crate::dragon_art::mark_ink(&P,wd_badge_idx(x,y))
+}
+#[inline(never)]
+pub(crate) fn wd_badge(x:u16,y:u16){
+    let Some((a,b))=lcd::clip_rows(y as i16,y as i16+39) else{return};
+    lcd::set_window(x,a as u16,x+59,b as u16);
+    for j in a as u16..=b as u16 {
+        for i in 0..60 {lcd::data(wd_badge_pixel(i,j-y));}
+    }
+}

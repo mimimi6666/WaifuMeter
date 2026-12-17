@@ -41,12 +41,57 @@ async function check(page, url, mobile) {
   assert.equal(sha(original), hashes.dragon)
   assert.equal(await page.locator('#presets button').count(), 8)
 
+  // Both pointer input on the LCD and keyboard-accessible buttons should
+  // follow the two WD23 controls on the right. This is preview state only.
+  const lcd = by('lcd')
+  const tapPanel = async (x, y) => {
+    const box = await lcd.boundingBox()
+    const options = {position:{x:x*box.width/480,y:y*box.height/320}}
+    if (mobile) await lcd.tap(options)
+    else await lcd.click(options)
+  }
+  const checkKey = async (key,value) => assert.equal(
+    await page.locator('[data-key="'+key+'"]').getAttribute('aria-pressed'),String(value),key)
+  const patch = (x,y,w,h)=>lcd.evaluate((cv,r)=>{
+    return Array.from(cv.getContext('2d').getImageData(...r).data).join(',')
+  },[x,y,w,h])
+  await checkKey('stats',false)
+  const stats = await patch(7,205,255,50)
+  await tapPanel(243,220)
+  await checkKey('stats',true)
+  const graph = await patch(7,205,255,50)
+  assert.notEqual(graph,stats)
+  const rec = await patch(108,190,30,15)
+  await press(by('csvDemo'))
+  assert.notEqual(await patch(108,190,30,15),rec)
+  assert.equal(await patch(7,205,255,50),graph)
+  if(mobile)await press(by('csvDemo'))
+  else {
+    const box = await lcd.boundingBox()
+    await page.mouse.move(box.x+box.width*0.2,box.y+box.height*0.3)
+    await page.mouse.down()
+    await page.mouse.move(box.x+box.width*0.2,box.y+box.height*0.72,{steps:5})
+    await page.mouse.up()
+  }
+  assert.equal(await patch(108,190,30,15),rec)
+  await checkKey('stats',true)
+  await page.locator('[data-key="stats"]').press('Enter')
+  await checkKey('stats',false)
+  assert.equal(await patch(7,205,255,50),stats)
+  for(const v of [true,false]){
+    await tapPanel(449,181)
+    await checkKey('hanger',v)
+    await tapPanel(449,226)
+    await checkKey('hold',v)
+  }
+  assert((await skin()).equals(original),'Preview altered the skin')
   let last
   for (const [i, locale] of ['zh-Hant','zh-Hans','en'].entries()) {
     const model = 'DM40' + 'ABC'[i]
     await by('modelSelect').selectOption(model)
     await by('langSelect').selectOption(locale)
     assert.equal(await by('bezelModel').textContent(), model)
+    assert((await page.title()).includes(model) && (await page.title()).endsWith('WD23'))
     assert.equal(await page.locator('html').getAttribute('lang'), locale)
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     const credit=await by('artCredit').textContent()
@@ -131,7 +176,7 @@ async function run() {
   await new Promise((ok,no) => server.once('error',no).listen(0,'127.0.0.1',ok))
   let browser
   try {
-    console.log('Testing WD21 index SHA256 ' + sha(html))
+    console.log('Testing WD23 index SHA256 ' + sha(html))
     const origin = 'http://127.0.0.1:' + server.address().port
     browser = await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH || undefined})
     for (const mobile of [false,true]) {
@@ -151,7 +196,7 @@ async function run() {
       await ctx.close()
       assert.deepEqual(issues, [])
       console.log('PASS ' + (mobile ? 'mobile touch' : 'desktop') +
-        ' / DM40A,B,C / zh-Hant,zh-Hans,en / WDLANG and WDSKIN hashes, import, links, credits and templates')
+        ' / DM40A,B,C / zh-Hant,zh-Hans,en / WD23 stats, trend, CSV, hanger, hold, WDLANG and WDSKIN hashes, import, links, credits and templates')
     }
     assert.deepEqual(served, [prefix,prefix+'index.html',prefix,prefix+'index.html'])
     console.log('PASS /WaifuMeter/ and direct index.html. No external requests or uncaught errors.')

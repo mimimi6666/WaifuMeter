@@ -89,7 +89,7 @@ const artLab=(()=>{
    const x=Math.floor((e.clientX-b.left-a.clientLeft)*256/a.clientWidth),y=Math.floor((e.clientY-b.top-a.clientTop)*256/a.clientHeight)
    if(x<0||x>255||y<0||y>255)return
    const side=hotBox.inspect(x,y)
-   const label=side===1?'左側 → E':side===2?'右側 → N':y>=42&&hotBox.allowed(x,y)?'輕點 → C':x<39&&y>=201&&y<249?'切換衣裝':x>=203&&x<247&&y>=201&&y<249?'保持鍵':'非角色觸控區'
+   const label=side===1?'左側 → E':side===2?'右側 → N':y>=42&&hotBox.allowed(x,y)?'輕點 → C':x>=203&&x<247&&y>=159&&y<201?'切換衣裝':x>=203&&x<247&&y>=201&&y<249?'保持鍵':'非角色觸控區'
    $('zoneInfo').textContent='立繪 ('+x+', '+y+')　·　'+label
   }
   $('heroGuide').addEventListener('pointermove',inspect)

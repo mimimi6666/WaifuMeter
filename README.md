@@ -1,35 +1,52 @@
-[![WaifuMeter WD21，白龍娘陪你量測。支援 DM40A、DM40B、DM40C](guide/images/waifumeter.png)](https://mimimi6666.github.io/WaifuMeter/)
+# WaifuMeter · DM40 系列互動主題韌體
+
+[![WaifuMeter WD23，白龍娘陪你量測。支援 DM40A、DM40B、DM40C](guide/images/waifumeter.png)](https://mimimi6666.github.io/WaifuMeter/)
 
 <p align="center">
   <a href="https://mimimi6666.github.io/WaifuMeter/"><strong>線上編輯器 ↗</strong></a>　·　
-  <a href="https://github.com/mimimi6666/WaifuMeter/raw/refs/heads/main/downloads/WaifuMeter-WD21-First-Install.zip"><strong>WD21 首裝包</strong></a>　·　
+  <a href="https://github.com/mimimi6666/WaifuMeter/raw/refs/heads/main/downloads/WaifuMeter-WD23-First-Install.zip"><strong>WD23 首裝包</strong></a>　·　
+  <a href="https://github.com/mimimi6666/WaifuMeter/raw/refs/heads/main/downloads/DM40WD23.BIN"><strong>單檔升級 BIN</strong></a>　·　
   <a href="guide/FIRST-INSTALL.md">安裝指南</a>　·　
   <a href="downloads/SHA256SUMS.txt">SHA-256</a>
 </p>
 
-**WaifuMeter** 讓 ALIENTEK DM40 的萬用表畫面多了一位會呼吸、眨眼、回應觸摸的夥伴。先在瀏覽器試試看。點右上角的 **Claude**，再點預覽畫面裡的小衣架。喜歡這個搭配，就把主題帶到儀器上。
+**WaifuMeter** 讓 ALIENTEK DM40 的萬用表畫面多了一位會呼吸、眨眼、回應觸摸的夥伴。在[線上編輯器](https://mimimi6666.github.io/WaifuMeter/)選 **Claude**，點預覽畫面右側的小衣架，就能試穿第二套服裝。也可以換上自己畫的角色，搭配喜歡的配色。
 
-**WD21 是 WaifuMeter 首次公開發行的版本。** 原廠機可直接安裝，無須先刷其他版本或 OpenDM40。
+這是基於 [OpenDM40 0.4.1](https://github.com/opendm40/opendm40) 的第三方韌體。**DM40A、DM40B、DM40C** 共用一份韌體，開機自動辨識機型。三款都有實機刷入成功的回報，各機型的功能仍待逐項驗證。
 
-這是基於 [OpenDM40 0.4.1](https://github.com/opendm40/opendm40) 的第三方韌體。DM40A、DM40B、DM40C 共用一份韌體，開機自動辨識機型。DM40A 已有實機運行回報，DM40B、DM40C 目前只有離線模擬結果。
+## WD23 · 記錄 CSV 時也看得到角色
 
-## 第一次安裝用哪個檔案？
+| 三欄統計 · 預設畫面 | 迷你趨勢圖 · 點一下切換 |
+| :---: | :---: |
+| ![記錄中，量程條下方有 REC 紅點，底下依序顯示最小值、平均值與最大值](guide/images/tw-csv-stats.png) | ![同一筆讀值改以迷你趨勢圖呈現，左邊保留最大值與最小值](guide/images/tw-csv-trend.png) |
 
-**[下載 WD21 首裝包 ZIP](https://github.com/mimimi6666/WaifuMeter/raw/refs/heads/main/downloads/WaifuMeter-WD21-First-Install.zip)**，在電腦解壓縮。原廠機與已裝 OpenDM40 的儀器都用這一包，先看機身的 USB 選單決定從哪裡開始。
+- **看趨勢**　在萬用表左下方點一下「最小、平均、最大」就能看曲線。再點一下回到三欄統計。
+- **記錄 CSV**　在萬用表頁向下滑一次，等啟動提示消失後，量程條下方會出現 **REC** 和閃爍紅點。再次下滑停止，等候儲存完成。記錄期間也能切換統計與趨勢圖。
+- **換裝與保持**　衣架移到畫面右側，正下方的暫停鍵可保持讀值。兩個方形按鍵靠右排列，左側留給統計和曲線。
+
+上圖為韌體模擬畫面。一般 CSV 寫檔時，畫面可能短暫停在上一筆，寫完就會補上最新讀值。高速記錄、功率、詳細模式及部分警告仍會顯示專用畫面。[查看 WD23 發行說明](https://github.com/mimimi6666/WaifuMeter/releases/tag/v0.4.1-wd23)
+
+<a id="install"></a>
+
+## 安裝或升級，該下載哪個檔案？
+
+**從 WD21 升級**　若角色與語言都正常，只要[下載 DM40WD23.BIN](https://github.com/mimimi6666/WaifuMeter/raw/refs/heads/main/downloads/DM40WD23.BIN)，做完 [01 B](#upgrade) 即可。原本的角色、語言和自訂主題 DAT 都能沿用。
+
+**第一次安裝**　[下載 WD23 首裝包 ZIP](https://github.com/mimimi6666/WaifuMeter/raw/refs/heads/main/downloads/WaifuMeter-WD23-First-Install.zip) 後，在電腦解壓縮。原廠機能直接安裝，無須先刷其他版本或 OpenDM40。
 
 | 你在儀器上看到什麼？ | 怎麼做？ |
 | --- | --- |
 | 原廠選單有 **USB Connect** | 從 [01 A 原廠機](#stock) 開始，再做 02、03 |
 | 已裝 OpenDM40，選單有 **USB disk** | 從 [01 B 已裝 OpenDM40](#opendm40) 開始，再做 02、03 |
-| 裝置資訊已顯示 **`0.4.1-wd21`** | 免重刷。缺角色或語言就[補素材](#assets)，想換外觀直接[編輯主題](#themes) |
+| 裝置資訊已顯示 **`0.4.1-wd23`** | 免重刷。缺角色或語言就[補素材](#assets)，想換外觀直接[編輯主題](#themes) |
 
-## 首裝圖解
+## 安裝圖解
 
-**一包下載，三次傳送。** 只有第一個檔案是韌體。裝好白龍和三語後就能使用，預設主題不需要 `WDSKIN.DAT`。
+**首裝一包下載，三次傳送。** 只有第一個檔案是韌體。裝好白龍和三語後就能使用，預設主題不需要 `WDSKIN.DAT`。
 
-![依序裝 DM40WD21.BIN、WDANIM.DAT、WDLANG.DAT。第一階段仍是曲線頁，第二階段出現白龍，第三階段可切到英文](guide/images/install-sequence.png)
+![依序裝 DM40WD23.BIN、WDANIM.DAT、WDLANG.DAT。第一階段仍是曲線頁，第二階段出現白龍，第三階段可切到英文](guide/images/install-sequence.png)
 
-*上圖是 WD21 的模擬畫面。只裝完 BIN 時還看不到白龍，這時可以繼續裝素材。*
+*上圖為 WD23 首裝模擬。第一次只裝完 BIN 時還看不到白龍，請繼續裝素材。*
 
 > [!WARNING]
 > 開始前請充足電、停止量測與記錄，移除表筆、探棒與訊號線，只接 USB。先備份記錄和原主題，核對[檔案雜湊](downloads/SHA256SUMS.txt)。更新期間保持供電。請勿把 ZIP 或整個資料夾拖進儀器。
@@ -40,18 +57,19 @@
 
 **A　原廠機**
 
-1. 進入 **Settings → Other Settings → USB Connect**，接上 USB。將 `DM40WD21.BIN` 單獨複製到儀器磁碟最上層。如已有其他 `dm40*.bin`，請先停止並核對檔案。
+1. 進入 **Settings → Other Settings → USB Connect**，接上 USB。將 `DM40WD23.BIN` 單獨複製到儀器磁碟最上層。如已有其他 `dm40*.bin`，請先停止並核對檔案。
 2. 在電腦安全退出磁碟，關機再開機。首次啟動至少 10 秒內請勿關機。若仍在更新或載入，請繼續等候。
-3. 進入量測畫面後，確認裝置資訊顯示原機型與 `0.4.1-wd21`。把儀器的 `INFO` 資料夾完整備份到電腦，私下保存。接著直接做 **02**。
+3. 進入量測畫面後，確認裝置資訊顯示原機型與 `0.4.1-wd23`。把儀器的 `INFO` 資料夾完整備份到電腦，私下保存。接著直接做 **02**。
 
 <a id="upgrade"></a>
 <a id="opendm40"></a>
 
-**B　已裝 OpenDM40**
+**B　已裝 WaifuMeter 或 OpenDM40**
 
-1. 把儀器的 `INFO` 資料夾備份到電腦。在 **Settings → Other → USB disk** 選 **PC can edit (replug)**，保持開機並重接 USB。
-2. 將首裝包裡的 `DM40WD21.BIN` 單獨複製到儀器磁碟最上層。看到 **Firmware received. Install it now?**，請在 60 秒內點螢幕上的 **Yes**。
-3. 等它自行重啟，確認原機型與 `0.4.1-wd21`，接著做 **02**。
+1. 先充足電、停止量測與記錄、拔除所有表筆與訊號線，只接 USB。將 `INFO` 資料夾備份到電腦，核對[檔案雜湊](downloads/SHA256SUMS.txt)。
+2. 在 **設定 → 其他 → USB 磁碟** 選 **電腦可編輯**。英文介面對應 **Settings → Other → USB disk → PC can edit (replug)**。保持開機，拔線等磁碟消失後再接回。
+3. 將 `DM40WD23.BIN` 單獨複製到儀器磁碟最上層。看到 **Firmware received. Install it now?**，請在 60 秒內點螢幕上的 **Yes**。
+4. 持續供電，等儀器自行重啟。確認原機型與 `0.4.1-wd23`。**WD21 升級且角色、語言正常，到這裡就完成了。** 首次安裝請繼續做 **02**。
 
 <a id="assets"></a>
 
@@ -65,7 +83,7 @@
 
 ### 03　安裝三語字圖
 
-照 **02** 的方式切換 USB、傳檔並重開機，這次只傳 [WDLANG.DAT](https://github.com/mimimi6666/WaifuMeter/raw/refs/heads/main/work/wd21fw/firmware/src/WDLANG.DAT)。重開後進入 **設定 → 其他 → 語言**，試著切換繁中、簡中或 English，核對 MENU 主頁與萬用表底部七鍵。
+照 **02** 的方式切換 USB、傳檔並重開機，這次只傳 [WDLANG.DAT](https://github.com/mimimi6666/WaifuMeter/raw/refs/heads/main/work/wd23fw/firmware/src/WDLANG.DAT)。重開後進入 **設定 → 其他 → 語言**，試著切換繁中、簡中或 English，核對 MENU 主頁與萬用表底部七鍵。
 
 > [!TIP]
 > 每次重開機，USB 都會回到唯讀。下一次傳檔前要重新選「電腦可編輯」並拔插 USB。每次只傳一個 DAT。
@@ -76,12 +94,14 @@
 
 [開啟線上編輯器](https://mimimi6666.github.io/WaifuMeter/)　·　[下載離線版 HTML](https://github.com/mimimi6666/WaifuMeter/raw/refs/heads/main/docs/index.html)
 
+想先看記錄中的樣子？點預覽機身下方的 **CSV**，再點左下角統計區看趨勢圖。網頁使用示範讀值，不會啟動實機記錄。
+
 [![編輯器操作順序。右上選 Claude，左上調整配色與背景，預覽上方指定儀器語言，右上匯出 WDSKIN.DAT](guide/images/editor-steps.png)](https://mimimi6666.github.io/WaifuMeter/)
 
 1. **選角色**　左上選機型，右上選「白龍娘」或「Claude」。圖中是 Claude 搭配「橙花書房」。
-2. **看配色**　從 8 組配色開始。點預覽中的萬用表、示波器或訊號源，檢查文字和曲線是否清楚。連點電壓或電流鍵可以試看交直流符號。
+2. **看配色**　從 8 組配色開始。點預覽中的萬用表、示波器或訊號源，檢查文字和曲線是否清楚。連點電壓或電流鍵可以試看交直流符號。點左下統計區可切換趨勢圖，在讀值區向下滑可預覽 CSV 記錄指示，網頁不會寫入量測檔案。
 3. **選儀器語言**　「不變」會保留機身設定。指定語言會在匯入主題時套用一次。頁首的「網頁」只切換編輯器語言。
-4. **匯出主題**　按右上角「匯出 WDSKIN.DAT」。在已裝好固定素材的 WD21 上，照 **02** 的傳檔方式只傳這一份，重開後查看效果。
+4. **匯出主題**　按右上角「匯出 WDSKIN.DAT」。在已裝好固定素材的 WD23 上，照 **02** 的傳檔方式只傳這一份，重開後查看效果。
 
 若離線版顯示程式碼，請將連結另存為 `index.html`，再用瀏覽器開啟。圖片在瀏覽器內處理。可用「開啟素材包」重開已匯出的 DAT。請另外保留原圖，離開分頁後無法還原匯入前的高解析度圖片與調整紀錄。
 
@@ -98,14 +118,14 @@
 <details>
 <summary><strong>只裝 WDLANG.DAT 可以嗎？</strong></summary>
 
-它只提供三語字圖。首次安裝還需要韌體和基礎素材。若已在 WD21 上看到角色，切英文後仍有中文按鍵，才只需要補語言包。
+它只提供三語字圖。首次安裝還需要韌體和基礎素材。若已在 WD23 上看到角色，切英文後仍有中文按鍵，可先補語言包。
 
 </details>
 
 <details>
 <summary><strong>為什麼不一起複製三個檔案？</strong></summary>
 
-原廠 USB 和 WD21 可編輯磁碟的處理方式不同。預放固定素材已通過模擬，尚未驗證原廠機完整傳送流程。請依上方順序操作，尤其不要在原廠磁碟預放自訂主題。
+原廠 USB 和 WD23 可編輯磁碟的處理方式不同。預放固定素材已通過模擬，尚未驗證原廠機完整傳送流程。請依上方順序操作，尤其不要在原廠磁碟預放自訂主題。
 
 </details>
 
@@ -118,9 +138,9 @@
 
 ## 開發與驗證
 
-[開發指南](guide/DEVELOPMENT.md) · [韌體](work/wd21fw/firmware) · [編輯器](work/wd21-studio) · [Pages 部署](guide/PAGES.md) · [驗證紀錄](guide/VERIFICATION.md) · [上游安裝手冊](https://github.com/opendm40/opendm40/blob/main/docs/manual/README.md#getting-started)
+[開發指南](guide/DEVELOPMENT.md) · [韌體](work/wd23fw/firmware) · [編輯器](work/wd21-studio) · [Pages 部署](guide/PAGES.md) · [驗證紀錄](guide/VERIFICATION.md) · [上游安裝手冊](https://github.com/opendm40/opendm40/blob/main/docs/manual/README.md#getting-started)
 
-測試包含 12 組啟動模擬、ARM 按鍵繪製、虛擬素材傳送及瀏覽器匯出。預覽讀值為示意，未驗證實際量測精度或電氣安全。回報問題時請提供機型、版本、重現步驟與遮蔽個資的截圖，請勿上傳序號、`INFO`、`DEBUG`、磁碟映像或校正備份。
+測試包含三機型的開機模擬、CSV 寫入與讀值更新、ARM 按鍵繪製、虛擬素材傳送及瀏覽器匯出。預覽讀值為示意，未驗證實際量測精度或電氣安全。回報問題時請提供機型、版本、重現步驟與遮蔽個資的截圖，請勿上傳序號、`INFO`、`DEBUG`、磁碟映像或校正備份。
 
 ## 致謝與授權
 

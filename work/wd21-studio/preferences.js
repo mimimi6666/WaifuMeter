@@ -62,7 +62,7 @@ const preferences=(()=>{
   const id=device.value
   // The model badge is painted from the same choice as the bezel.
   const title=['主題編輯器','主题编辑器','Theme Editor'][index+1]
-  document.title='WaifuMeter · '+id+' '+title+' · WD21'
+  document.title='WaifuMeter · '+id+' '+title+' · WD23'
   $('bezelModel').textContent=id
   if(model)refresh()
   document.documentElement.dataset.model=id

@@ -178,7 +178,12 @@ function paint(now){
     frame[y*480+x]=c
   }
  }
- if(onMeter(m)){petLab.draw(frame,now);moves.draw(frame,now)}
+ if(onMeter(m)){
+  if(panel.csv&&playing&&Math.floor(now/1000)%2){
+   for(let y=193;y<200;y++)frame.fill(model.theme[0],y*480+108,y*480+115)
+  }
+  petLab.draw(frame,now);moves.draw(frame,now)
+ }
  const cv=$('lcd')
  showFrame(cv,frame)
  if($('guides').checked&&onMeter(m)){

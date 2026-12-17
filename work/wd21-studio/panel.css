@@ -40,3 +40,7 @@
  #actor #faces button:nth-child(n+17){grid-column:span 2;aspect-ratio:1.22}
  #faces:after{display:block}
 }
+#csvDemo {padding:5px 10px;font:600 12px/1.4 system-ui;gap:6px}
+#csvDemo::before {content:"";width:7px;height:7px;border:1px solid currentColor;border-radius:50%}
+#csvDemo[aria-pressed=true]::before {background:#ff5c79;border-color:#ff5c79}
+#csvDemo[aria-pressed=true] {background:#432137;color:#ffd3da;border-color:#8d4b66}

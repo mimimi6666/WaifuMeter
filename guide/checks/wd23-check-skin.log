@@ -1,0 +1,17 @@
+PASS 98 WDSKIN pages and 151 protected WDANIM pages on fragmented disk.
+PASS tw 68 seven-key states, °C/F, continuity, V/A/W coupling, ON, inactive symbol 86ff, caption efff, selected 08c4
+PASS tw two generator and six settings pages via direct and strip rendering
+PASS cn 68 seven-key states, °C/F, continuity, V/A/W coupling, ON, inactive symbol 86ff, caption efff, selected 08c4
+PASS cn two generator and six settings pages via direct and strip rendering
+PASS en 68 seven-key states, °C/F, continuity, V/A/W coupling, ON, inactive symbol 86ff, caption efff, selected 08c4
+PASS en two generator and six settings pages via direct and strip rendering
+WD23 frames 96 in work\wd23-screens-skin
+PASS home 3 different locales
+PASS dmm 3 different locales
+PASS dmm-symbols 3 different locales
+PASS dmm-temp 3 different locales
+PASS gen-Sine 3 different locales
+PASS gen-Square 3 different locales
+PASS gallery 3 different locales
+PASS other 3 different locales
+PASS three distinct model badges in each locale, no other changed pixels
