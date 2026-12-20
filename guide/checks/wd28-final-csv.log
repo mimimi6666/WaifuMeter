@@ -1,0 +1,5 @@
+DM40WD28.BIN 5af2273b6aceea7486c24a91d18cfd2ffdd8b9ae3a28f33848031a99fffbba7e
+PASS wd28 A portrait, REC blink, trend toggle, deferred digits, restored busy SPI tap queued & restored pixel-for-pixel, 2 swipes, 3 commits, 4 rows, CRC OK, 354 bytes ['rec_toggle', 'rec_start', 'toast', 'committed', 'repaint', 'committed', 'rec_toggle', 'committed', 'toast', 'repaint']
+PASS wd28 B portrait, REC blink, trend toggle, deferred digits, restored busy SPI tap queued & restored pixel-for-pixel, 2 swipes, 3 commits, 4 rows, CRC OK, 354 bytes ['rec_toggle', 'rec_start', 'toast', 'committed', 'repaint', 'committed', 'rec_toggle', 'committed', 'toast', 'repaint']
+PASS wd28 C portrait, REC blink, trend toggle, deferred digits, restored busy SPI tap queued & restored pixel-for-pixel, 2 swipes, 3 commits, 4 rows, CRC OK, 354 bytes ['rec_toggle', 'rec_start', 'toast', 'committed', 'repaint', 'committed', 'rec_toggle', 'committed', 'toast', 'repaint']
+VERIFIED 5af2273b6aceea7486c24a91d18cfd2ffdd8b9ae3a28f33848031a99fffbba7e

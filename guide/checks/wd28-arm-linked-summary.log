@@ -1,0 +1,187 @@
+WD28 linked ARM regression suite, 23 runs passed
+WD28 ARM ELF SHA256 ec7e7e34169835a394218ee1e2e0eca94442e42e06fadf93390816bf127143bd
+WD28 ARM raw SHA256 f2b3f406fe20d58210b540511904587e8ffc4198595065fa7307fcd68de21fc4
+Packed image SHA256 5af2273b6aceea7486c24a91d18cfd2ffdd8b9ae3a28f33848031a99fffbba7e
+WD27 packed reference SHA256 92d508a0893e5fd137ef9e0dbb2df15a5763b8c7084326abe94da1204fcbcae9
+Synthetic gestures, 19-bit ADC samples, clock, NOR and FAT16. No hardware or analog validation.
+Direct input and range cases use linked request, DMM, Wave and inspector handlers.
+The emulator supplies the main-loop dispatch and stream stop/start. Other DSP cases use a fixed row.
+Instruction counts include linked scope and inspector paths with deferred LCD writes.
+Both versions use 81920 fundamental codes, 96 samples every 10 ms at 9600 samples per second.
+Simulation time excludes device scheduling, real sampling, USB and interrupts.
+
+
+WD27 spectrum
+WD27 load n 4 max 93406 avg 93396 max_lcd_writes 0
+WD27 publish n 4 max 55488 avg 54815 max_lcd_writes 0
+WD27 column n 72 max 65405 avg 64592 max_lcd_writes 3886
+WD27 labels n 3 max 695619 avg 695619 max_lcd_writes 25312
+WD27 pass n 189 max 706939 avg 61534 max_lcd_writes 25312
+PASS WD27 repeated 60 Hz synthetic 96 samples/pass [810, 1170, 1530, 1890] 92d508a0893e5fd137ef9e0dbb2df15a5763b8c7084326abe94da1204fcbcae9
+
+WD28 spectrum
+WD28 load n 4 max 102723 avg 102713 max_lcd_writes 0
+WD28 publish n 4 max 101709 avg 101029 max_lcd_writes 0
+WD28 column n 69 max 66363 avg 65033 max_lcd_writes 4092
+WD28 labels n 6 max 402902 avg 379789 max_lcd_writes 15266
+WD28 pass n 189 max 414218 avg 62886 max_lcd_writes 15266
+PASS WD28 repeated 60 Hz synthetic 96 samples/pass [810, 1170, 1530, 1890] 5af2273b6aceea7486c24a91d18cfd2ffdd8b9ae3a28f33848031a99fffbba7e
+
+WD28 overlay
+WD28 load n 4 max 102723 avg 102713 max_lcd_writes 0
+WD28 publish n 4 max 101709 avg 101029 max_lcd_writes 0
+WD28 column n 72 max 21869 avg 20730 max_lcd_writes 3900
+WD28 labels n 3 max 402473 avg 402473 max_lcd_writes 13696
+WD28 pass n 189 max 413789 avg 41373 max_lcd_writes 13696
+PASS WD28 repeated 60 Hz synthetic 96 samples/pass [810, 1170, 1530, 1890] 5af2273b6aceea7486c24a91d18cfd2ffdd8b9ae3a28f33848031a99fffbba7e
+
+wd28-probe-csv-A-weak-screens-model=C
+PASS A SCOPE/SCOP000.DLG 500 CSV bytes, 14 slices, 3 NOR page writes, fields ['+6.0000e+01', '+2.7621e-03', '+4.8584e+01', '4', '1', '+2.5773e-06'] DM40C CSV SHA256 6a6d6f9f5bed7da14a5f73d513397ef889c6935390d864ca19bc492a5d41eb51
+PASS A SCOPE/SCOP001.DLG 500 CSV bytes, 14 slices, 3 NOR page writes, fields ['+6.0000e+01', '+2.7621e-03', '+4.8584e+01', '4', '1', '+2.5773e-06'] DM40C CSV SHA256 6a6d6f9f5bed7da14a5f73d513397ef889c6935390d864ca19bc492a5d41eb51
+
+wd28-probe-csv-V-ac-screens
+PASS V SCOPE/SCOP000.DLG 500 CSV bytes, 14 slices, 3 NOR page writes, fields ['+6.0000e+01', '+2.7621e+00', '+8.0410e+00', '4', '0', '+5.3674e+00'] DM40A CSV SHA256 3f0ea64e33a341a2f36c8cb12995a75e5fb635160c6e685706331c50121b9af2
+PASS V SCOPE/SCOP001.DLG 500 CSV bytes, 14 slices, 3 NOR page writes, fields ['+6.0000e+01', '+2.7621e+00', '+8.0410e+00', '4', '0', '+5.3674e+00'] DM40A CSV SHA256 3f0ea64e33a341a2f36c8cb12995a75e5fb635160c6e685706331c50121b9af2
+
+wd28-probe-csv-V-invalid
+
+wd28-probe-overlay-A-screens
+PASS numerical overlay A sine RMS pixel error 0.2808
+PASS trace A sine Hz 60.0 THD 0.0006 H1 0.022927796468138695
+PASS numerical overlay A mixed RMS pixel error 0.3175
+PASS trace A mixed Hz 50.0 THD 25.2833 H1 0.022927941754460335
+PASS numerical overlay A square-H25 RMS pixel error 0.4907
+PASS trace A square-H25 Hz 60.0 THD 46.3117 H1 0.029192747548222542
+PASS numerical overlay A square RMS pixel error 0.4294
+PASS trace A square Hz 60.0 THD 46.4783 H1 0.018007881939411163
+PASS HOLD snapshot across spectrum toggle and range cancellation
+PASS numerical overlay A resumed RMS pixel error 0.2808
+PASS trace A resumed Hz 60.0 THD 0.0004 H1 0.022927891463041306
+PASS numerical overlay A recover-lock RMS pixel error 0.3203
+PASS trace A recover-lock Hz 50.0 THD 25.2835 H1 0.02292787656188011
+PASS CLIP trace opens range, cancels to unchanged alert
+PASS numerical overlay A recover-clip RMS pixel error 0.4895
+PASS trace A recover-clip Hz 60.0 THD 46.3119 H1 0.029192697256803513
+PASS numerical overlay A recover-gap RMS pixel error 0.2808
+PASS trace A recover-gap Hz 60.0 THD 0.0006 H1 0.02292788401246071
+PASS fresh trace after resume, NO LOCK, CLIP, ring gap and spectrum return
+
+wd28-probe-overlay-V-ac-screens
+PASS numerical overlay V sine RMS pixel error 0.2808
+PASS trace V sine Hz 60.0 THD 0.0006 H1 1.1463898420333862
+PASS numerical overlay V mixed RMS pixel error 0.3175
+PASS trace V mixed Hz 50.0 THD 25.2833 H1 1.1463971138000488
+PASS numerical overlay V square-H25 RMS pixel error 0.4907
+PASS trace V square-H25 Hz 60.0 THD 46.3117 H1 1.4596376419067383
+PASS numerical overlay V square RMS pixel error 0.4294
+PASS trace V square Hz 60.0 THD 46.4783 H1 0.9003941416740417
+PASS HOLD snapshot across spectrum toggle and range cancellation
+PASS numerical overlay V resumed RMS pixel error 0.2808
+PASS trace V resumed Hz 60.0 THD 0.0004 H1 1.1463946104049683
+PASS numerical overlay V recover-lock RMS pixel error 0.3147
+PASS trace V recover-lock Hz 50.0 THD 25.2835 H1 1.146393895149231
+PASS CLIP trace opens range, cancels to unchanged alert
+PASS numerical overlay V recover-clip RMS pixel error 0.4895
+PASS trace V recover-clip Hz 60.0 THD 46.3119 H1 1.459634780883789
+PASS numerical overlay V recover-gap RMS pixel error 0.2808
+PASS trace V recover-gap Hz 60.0 THD 0.0006 H1 1.1463942527770996
+PASS fresh trace after resume, NO LOCK, CLIP, ring gap and spectrum return
+
+wd28-probe-range-A-home-cal-screens-model=B
+PASS A range index 4 MF item 4 H1 0.2785312533378601 expected 0.278531935851406 THD 0.003125174902379513
+PASS A range index 0 MF item 0 H1 5.831012094859034e-05 expected 5.831027940214697e-05 THD 0.003125174902379513
+PASS mixed calibration A 0 H1 5.8311026805313304e-05 expected 5.831130933779822e-05 THD 39.99965286254883
+PASS A range index 1 MF item 1 H1 0.000584120221901685 expected 0.0005841217985957896 THD 0.0031251751352101564
+PASS mixed calibration A 1 H1 0.0005841395468451083 expected 0.0005841423973088146 THD 39.999656677246094
+PASS A range index 2 MF item 2 H1 0.0055586062371730804 expected 0.005558621630116041 THD 0.003125174902379513
+PASS mixed calibration A 2 H1 0.00555890379473567 expected 0.005558930610811416 THD 39.99965286254883
+PASS A range index 3 MF item 3 H1 0.05568215250968933 expected 0.05568230173572081 THD 0.003125174902379513
+PASS mixed calibration A 3 H1 0.05568614974617958 expected 0.055686421478325816 THD 39.99965286254883
+PASS A range index 5 MF item 5 H1 2.7965962886810303 expected 2.79660363024208 THD 0.003125174902379513
+PASS mixed calibration A 5 H1 2.7966930866241455 expected 2.7967066238072054 THD 39.99965286254883
+PASS A range index 4 MF item 4 H1 0.2785312533378601 expected 0.278531935851406 THD 0.003125174902379513
+PASS mixed calibration A 4 H1 0.2785821259021759 expected 0.2785834326339686 THD 39.99965286254883
+
+wd28-probe-range-A-home-screens
+PASS A range index 4 MF item 4 H1 0.2762128710746765 expected 0.2762135864009951 THD 0.003125174902379513
+PASS A range index 0 MF item 0 H1 5.815006807097234e-05 expected 5.815022871599898e-05 THD 0.0031251753680408
+PASS manual current gross overflow on 600 uA requests the 10 A row
+PASS A range index 1 MF item 1 H1 0.0005815007025375962 expected 0.0005815022871599897 THD 0.003125174902379513
+PASS HOLD drains small signals without changing the snapshot, then 6 mA overload requests 10 A
+PASS A range index 2 MF item 2 H1 0.005524257197976112 expected 0.005524271728019902 THD 0.003125174902379513
+PASS A range index 3 MF item 3 H1 0.055242568254470825 expected 0.05524271728019902 THD 0.003125174902379513
+PASS A range index 5 MF item 5 H1 2.7621285915374756 expected 2.762135864009951 THD 0.003125174902379513
+PASS manual over-range rejected at one eighth of ADC span
+PASS A range index 4 MF item 4 H1 0.2762128710746765 expected 0.2762135864009951 THD 0.003125174902379513
+PASS manual ranges A six distinct headers, readbacks and synthetic H1 values
+PASS AUTO clipping requested the next larger range
+PASS AUTO downshift after 11 windows, peak codes 4096
+PASS AUTO upshift on actual RMS above the range, below ADC clipping
+PASS AUTO silence stays on the same row through five zero windows
+PASS AUTO downshift after 4 windows, peak codes 4096
+PASS V range index 2 MF item 1 H1 0.2762128710746765 expected 0.2762135864009951 THD 0.003125174902379513
+PASS input switch A to V via cancel, reconfirm, deferred handoff and fresh H1
+
+wd28-probe-range-V-home-cal-screens
+PASS V range index 2 MF item 1 H1 0.27412357926368713 expected 0.2741243048825891 THD 0.003125174902379513
+PASS V range index 0 MF item 5 H1 0.0027551641687750816 expected 0.002755171592281931 THD 0.003125174902379513
+PASS mixed calibration V 0 H1 0.0027552612591534853 expected 0.002755274585847056 THD 39.99965286254883
+PASS V range index 1 MF item 0 H1 0.02748200111091137 expected 0.027482073205539113 THD 0.003125174902379513
+PASS mixed calibration V 1 H1 0.027484001591801643 expected 0.027484133076841617 THD 39.99965286254883
+PASS V range index 2 MF item 1 H1 0.27412357926368713 expected 0.2741243048825891 THD 0.003125174902379513
+PASS mixed calibration V 2 H1 0.2741538882255554 expected 0.27415520295212664 THD 39.99965286254883
+PASS V range index 3 MF item 2 H1 2.734271764755249 expected 2.734278777097871 THD 0.003125174902379513
+PASS mixed calibration V 3 H1 2.73467755317688 expected 2.734690751358372 THD 39.99965286254883
+PASS V range index 5 MF item 4 H1 272.790283203125 expected 272.79102336418316 THD 0.003125174902379513
+PASS mixed calibration V 5 H1 272.79742431640625 expected 272.7987478815676 THD 39.99965286254883
+PASS V range index 4 MF item 3 H1 114.89920043945312 expected 114.89903321923242 THD 0.0006615253514610231
+PASS mixed calibration V 4 H1 114.9008560180664 expected 114.90099395922849 THD 39.99970626831055
+PASS synthetic waveform arbitrary phase H1 114.90005493164062 Hz 59.98999786376953 THD-F 1.6014801263809204
+
+wd28-probe-range-V-home-screens
+PASS V range index 2 MF item 1 H1 0.2762128710746765 expected 0.2762135864009951 THD 0.003125174902379513
+PASS V range index 0 MF item 5 H1 0.002762128598988056 expected 0.002762135864009951 THD 0.003125174902379513
+PASS V range index 1 MF item 0 H1 0.027621284127235413 expected 0.02762135864009951 THD 0.003125174902379513
+PASS V range index 2 MF item 1 H1 0.2762128710746765 expected 0.2762135864009951 THD 0.003125174902379513
+PASS V range index 3 MF item 2 H1 2.7621285915374756 expected 2.762135864009951 THD 0.003125174902379513
+PASS V range index 5 MF item 4 H1 276.2128601074219 expected 276.2135864009951 THD 0.003125174902379513
+PASS manual over-range rejected at one eighth of ADC span
+PASS V range index 4 MF item 3 H1 27.621286392211914 expected 27.621358640099512 THD 0.003125174902379513
+PASS manual ranges V six distinct headers, readbacks and synthetic H1 values
+PASS AUTO clipping requested the next larger range
+PASS AUTO downshift after 11 windows, peak codes 4096
+PASS AUTO upshift on actual RMS above the range, below ADC clipping
+PASS AUTO silence stays on the same row through five zero windows
+PASS AUTO downshift after 4 windows, peak codes 4096
+PASS A range index 4 MF item 4 H1 0.2762128710746765 expected 0.2762135864009951 THD 0.003125174902379513
+PASS input switch V to A via cancel, reconfirm, deferred handoff and fresh H1
+
+wd28-probe-reference-V-ac-screens
+sine-2Vpp status 0 avg 1 low False H1 0.7071052 THD 0.001158 H2 2e-06
+sub-percent-4 status 0 avg 4 low False H1 0.7071084 THD 0.099583 H2 0.05003
+square-H25 status 0 avg 1 low False H1 0.9003184 THD 46.311462 H2 1e-06
+triangle-H25 status 0 avg 1 low False H1 0.5731566 THD 12.112005 H2 2e-06
+
+wd28-harm-test-A-home.log  PASS A linked binary gesture path MENU > input > confirm > Harmonic > H25 > H2 > hold > resume > exit
+wd28-harm-test-A-model=B.log  PASS A linked binary gesture path DMM > scope > DMM Wave > Harmonic > H25 > H2 > hold > resume > exit
+wd28-harm-test-V-ac.log  PASS V linked binary gesture path DMM > scope > DMM Wave > Harmonic > H25 > H2 > hold > resume > exit
+wd28-harm-test-V-home.log  PASS V linked binary gesture path MENU > input > confirm > Harmonic > H25 > H2 > hold > resume > exit
+wd28-probe-csv-A-weak-screens-model=C.log  PASS resume clears readings after export
+wd28-probe-csv-V-ac-screens.log  PASS resume clears readings after export
+wd28-probe-csv-V-invalid.log  PASS V HOLD without valid reading does not start disk job
+wd28-probe-evict-V-ac.log  PASS repeated sample gaps clear the entire panel 5af2273b6aceea7486c24a91d18cfd2ffdd8b9ae3a28f33848031a99fffbba7e
+wd28-probe-overlay-A-screens.log  PASS WD28 trace A 5af2273b6aceea7486c24a91d18cfd2ffdd8b9ae3a28f33848031a99fffbba7e
+wd28-probe-overlay-V-ac-screens.log  PASS WD28 trace V 5af2273b6aceea7486c24a91d18cfd2ffdd8b9ae3a28f33848031a99fffbba7e
+wd28-probe-perf-V-ac-count-overlay.log  PASS WD28 repeated 60 Hz synthetic 96 samples/pass [810, 1170, 1530, 1890] 5af2273b6aceea7486c24a91d18cfd2ffdd8b9ae3a28f33848031a99fffbba7e
+wd28-probe-perf-V-ac-count.log  PASS WD28 repeated 60 Hz synthetic 96 samples/pass [810, 1170, 1530, 1890] 5af2273b6aceea7486c24a91d18cfd2ffdd8b9ae3a28f33848031a99fffbba7e
+wd28-probe-range-A-home-cal-screens-model=B.log  PASS WD28 synthetic calibration A six ranges with distinct RMS, LPF, offsets and 40% H3
+wd28-probe-range-A-home-screens.log  PASS range integration A ARM SHA256 5af2273b6aceea7486c24a91d18cfd2ffdd8b9ae3a28f33848031a99fffbba7e
+wd28-probe-range-V-home-cal-screens.log  PASS WD28 synthetic calibration V six ranges with distinct RMS, LPF, offsets and 40% H3
+wd28-probe-range-V-home-screens.log  PASS range integration V ARM SHA256 5af2273b6aceea7486c24a91d18cfd2ffdd8b9ae3a28f33848031a99fffbba7e
+wd28-probe-reference-V-ac-screens.log  PASS tiny 19-bit signals, confidence flags, loss-of-lock, dropped batch and clean recovery 5af2273b6aceea7486c24a91d18cfd2ffdd8b9ae3a28f33848031a99fffbba7e
+wd28-remote-test-A.log  PASS TIM:SCAL writes exit and apply new timebase, queries leave inspector open A
+wd28-remote-test-V-ac.log  PASS TIM:SCAL writes exit and apply new timebase, queries leave inspector open V
+wd28-state-test-A-empty-ring.log  PASS WD28 integration A ARM SHA256 5af2273b6aceea7486c24a91d18cfd2ffdd8b9ae3a28f33848031a99fffbba7e
+wd28-state-test-V-ac-empty-ring.log  PASS WD28 integration V ARM SHA256 5af2273b6aceea7486c24a91d18cfd2ffdd8b9ae3a28f33848031a99fffbba7e
+wd28-wave-test-A.log  PASS A 60 THD-F 48.584659576416016 simulated elapsed 810 ms
+wd28-wave-test-V-ac.log  PASS V 60 THD-F 8.041035652160645 simulated elapsed 810 ms

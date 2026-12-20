@@ -1,0 +1,98 @@
+skin received by wd28, input synthetic WD11 pack
+PASS good on WDSKIN  DAT, free clusters 3493
+PASS fragmented on WDSKIN  DAT, free clusters 945
+PASS wrong_size on WDSKIN  DAT, free clusters 3592
+PASS bad_crc on WDSKIN  DAT, free clusters 3592
+PASS last_bad on WDSKIN  DAT, free clusters 3592
+PASS chain on WDSKIN  DAT, free clusters 3592
+PASS incomplete on WDSKIN  DAT, free clusters 3592
+PASS last_missing on WDSKIN  DAT, free clusters 3592
+PASS blocked on WDSKIN  DAT, free clusters 3493
+PASS park on WDSKIN  DAT, free clusters 3493
+PASS eject on WDSKIN  DAT, free clusters 3493
+PASS full on WDSKIN  DAT, free clusters 0
+PASS power_cut on WDSKIN  DAT, free clusters 3592
+PASS invalid_magic on WDSKIN  DAT, free clusters 3592
+PASS invalid_version on WDSKIN  DAT, free clusters 3592
+PASS crc_mismatch on WDSKIN  DAT, free clusters 3592
+PASS wrong_name on WDSKIN  DAT, free clusters 3592
+PASS art_size on WDSKIN  DAT, free clusters 3592
+PASS zero_tail on WDSKIN  DAT, free clusters 3493
+PASS full_root on WDSKIN  DAT, free clusters 3592
+PASS replace on WDSKIN  DAT, free clusters 3493
+PASS twice on WDSKIN  DAT, free clusters 3493
+PASS duplicate on WDSKIN  DAT, free clusters 3493
+PASS same_session on WDSKIN  DAT, free clusters 3493
+PASS full_replace on WDSKIN  DAT, free clusters 3493
+PASS readback on WDSKIN  DAT, free clusters 3394
+PASS writefail on WDSKIN  DAT, free clusters 3394
+PASS corrupt_old on WDSKIN  DAT, free clusters 3493
+PASS foreign on WDSKIN  DAT, free clusters 3493
+PASS duplicate_root on WDSKIN  DAT, free clusters 3394
+PASS directory on WDSKIN  DAT, free clusters 3493
+PASS broken_old on WDSKIN  DAT, free clusters 3493
+PASS replacement_crc on WDSKIN  DAT, free clusters 3493
+PASS replacement_partial on WDSKIN  DAT, free clusters 3493
+PASS replacement_bad_header on WDSKIN  DAT, free clusters 3493
+PASS replacement_short on WDSKIN  DAT, free clusters 3493
+PASS replacement_power_cut on WDSKIN  DAT, free clusters 3493
+PASS replacement_park on WDSKIN  DAT, free clusters 3493
+PASS replacement_fragmented on WDSKIN  DAT, free clusters 1044
+PASS replacement_bright_bg on WDSKIN  DAT, free clusters 3493
+PASS replacement_bright_btn on WDSKIN  DAT, free clusters 3493
+PASS replacement_dim_value on WDSKIN  DAT, free clusters 3493
+PASS replacement_dim_text on WDSKIN  DAT, free clusters 3493
+PASS replacement_dim_labels on WDSKIN  DAT, free clusters 3493
+PASS replacement_dim_pick on WDSKIN  DAT, free clusters 3493
+PASS replacement_fade on WDSKIN  DAT, free clusters 3493
+PASS replacement_depth on WDSKIN  DAT, free clusters 3493
+PASS replacement_flag on WDSKIN  DAT, free clusters 3493
+PASS restore on WDSKIN  DAT, free clusters 3493
+asset received by wd28, input e47451ac70623e85e0b1b049ae0ce47511ce4b3c1e9a8531ea6d4fcb92d881f4
+PASS good on WDANIM  DAT, free clusters 3493
+PASS fragmented on WDANIM  DAT, free clusters 794
+PASS wrong_size on WDANIM  DAT, free clusters 3743
+PASS bad_crc on WDANIM  DAT, free clusters 3743
+PASS last_bad on WDANIM  DAT, free clusters 3743
+PASS chain on WDANIM  DAT, free clusters 3743
+PASS incomplete on WDANIM  DAT, free clusters 3743
+PASS last_missing on WDANIM  DAT, free clusters 3743
+PASS blocked on WDANIM  DAT, free clusters 3493
+PASS park on WDANIM  DAT, free clusters 3493
+PASS eject on WDANIM  DAT, free clusters 3493
+PASS full on WDANIM  DAT, free clusters 0
+PASS power_cut on WDANIM  DAT, free clusters 3743
+PASS duplicate on WDANIM  DAT, free clusters 3493
+PASS foreign on WDANIM  DAT, free clusters 3644
+PASS skin_size on WDANIM  DAT, free clusters 3743
+PASS full_root on WDANIM  DAT, free clusters 3743
+fw received by wd27, input 5af2273b6aceea7486c24a91d18cfd2ffdd8b9ae3a28f33848031a99fffbba7e
+PASS good on DM40WD28BIN, free clusters 3338
+PASS fragmented on DM40WD28BIN, free clusters 889
+PASS bad_crc on DM40WD28BIN, free clusters 3493
+PASS last_bad on DM40WD28BIN, free clusters 3493
+PASS chain on DM40WD28BIN, free clusters 3493
+PASS incomplete on DM40WD28BIN, free clusters 3493
+PASS last_missing on DM40WD28BIN, free clusters 3493
+PASS blocked on DM40WD28BIN, free clusters 3338
+PASS park on DM40WD28BIN, free clusters 3338
+PASS eject on DM40WD28BIN, free clusters 3338
+PASS full on DM40WD28BIN, free clusters 0
+PASS power_cut on DM40WD28BIN, free clusters 3493
+PASS decline on DM40WD28BIN, free clusters 3493
+back received by wd28, input 92d508a0893e5fd137ef9e0dbb2df15a5763b8c7084326abe94da1204fcbcae9
+PASS good on DM40WD27BIN, free clusters 3338
+PASS fragmented on DM40WD27BIN, free clusters 889
+PASS bad_crc on DM40WD27BIN, free clusters 3493
+PASS last_bad on DM40WD27BIN, free clusters 3493
+PASS chain on DM40WD27BIN, free clusters 3493
+PASS incomplete on DM40WD27BIN, free clusters 3493
+PASS last_missing on DM40WD27BIN, free clusters 3493
+PASS blocked on DM40WD27BIN, free clusters 3338
+PASS park on DM40WD27BIN, free clusters 3338
+PASS eject on DM40WD27BIN, free clusters 3338
+PASS full on DM40WD27BIN, free clusters 0
+PASS power_cut on DM40WD27BIN, free clusters 3493
+PASS decline on DM40WD27BIN, free clusters 3493
+PASS 92 virtual USB FAT transfer cases; simulated RAM disk, no MCU flash or boot.
+VERIFIED 5af2273b6aceea7486c24a91d18cfd2ffdd8b9ae3a28f33848031a99fffbba7e

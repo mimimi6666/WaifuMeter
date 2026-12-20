@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'">
-<title>WaifuMeter · DM40 主題編輯器 · WD24</title>
+<title>WaifuMeter · DM40 主題編輯器 · WD28</title>
 <meta name="application-name" content="WaifuMeter DM40">
 <meta name="description" content="用 WaifuMeter 編輯 DM40A、DM40B、DM40C 的互動角色、表情、觸摸區與配色，在瀏覽器預覽並匯出 WDSKIN.DAT。">
 <meta name="theme-color" content="#181a33">
@@ -624,7 +624,7 @@ a.installGuide{color:var(--mint);text-underline-offset:3px;white-space:nowrap}
    <path d="m18 26 7 2-3 2zM21 34l6-3 5 4-7-1zM31 39q5-11 12-10-3-3-9-1l7-4q-8 0-14 6 4 2 4 9Z" fill="#211d3e"/>
    <path d="m46 3 1.7 6.3L53 11l-5.3 1.7L46 19l-1.7-6.3L39 11l5.3-1.7zM13 10l1.2 3.8L18 15l-3.8 1.2L13 20l-1.2-3.8L8 15l3.8-1.2z" fill="#b3eeff"/>
    <path d="M11 32C3 46 19 58 38 51q13-5 15-14" stroke="#f4efff" stroke-linecap="round" stroke-width="1.5"/>
-  </svg><div><h1>Waifu<span>Meter</span></h1><small>DM40　/　WD24</small></div></div>
+  </svg><div><h1>Waifu<span>Meter</span></h1><small>DM40 / THEME EDITOR</small></div></div>
  <div class="preferences">
   <label class="choice"><span>機型</span>
    <select id="modelSelect" aria-label="預覽機型" aria-describedby="modelInfo">
@@ -837,7 +837,7 @@ a.installGuide{color:var(--mint);text-underline-offset:3px;white-space:nowrap}
  <div class="allFoot"><p>套用後，這個分頁會保留原圖和調整設定。</p><button id="allDiscard">取消</button><button class="main" id="allApply">套用變更</button></div>
 </dialog>
  <section id="petLab"></section>
- <footer><div><b>WD24</b>　圖片在本機處理</div>
+ <footer><div><b>WD28</b>　圖片在本機處理</div>
   <div id="artCredit"><span>白龍娘與 Claude 原設計</span> <a href="https://www.pixiv.net/artworks/148186519" target="_blank" rel="noopener noreferrer" translate="no">ZipZipPipe</a> <span>· 需署名，僅限非商用</span></div>
   <div class="inline"><button class="ghost" id="replay">操作教學</button><button class="ghost" id="help" aria-haspopup="dialog" aria-controls="how">使用說明</button></div></footer>
 </main>
@@ -865,7 +865,7 @@ a.installGuide{color:var(--mint);text-underline-offset:3px;white-space:nowrap}
  <form method="dialog">
   <div class="heading"><h2 id="helpTitle">WaifuMeter 使用說明</h2><button class="ghost" aria-label="關閉">✕</button></div>
   <details name="helpTopic"><summary>安裝與更換主題</summary>
-   <ul><li>首次安裝請下載首裝包，先裝 DM40WD24.BIN，再分次傳送 WDANIM.DAT 和 WDLANG.DAT。日後換主題只需傳送 WDSKIN.DAT。 <a class="installGuide" href="https://github.com/mimimi6666/WaifuMeter#readme-ov-file" target="_blank" rel="noopener noreferrer">首裝圖解 ↗</a></li>
+   <ul><li>首次安裝請下載首裝包，先裝 DM40WD28.BIN，再分次傳送 WDANIM.DAT 和 WDLANG.DAT。日後換主題只需傳送 WDSKIN.DAT。 <a class="installGuide" href="https://github.com/mimimi6666/WaifuMeter#readme-ov-file" target="_blank" rel="noopener noreferrer">首裝圖解 ↗</a></li>
     <li>在「設定 → 其他 → USB 磁碟」選「電腦可編輯」，保持開機並重接 USB。每次只複製一個 DAT 到磁碟根目錄。</li>
     <li>看到儲存成功提示後，安全退出磁碟，拔線再重開機。</li>
     <li>選「儀器語言」可預覽效果。匯入主題時會套用一次，選「不變」可保留機身語言。</li></ul>
@@ -3278,7 +3278,7 @@ const wmUI={
  "點左下角切換統計與趨勢圖，向下滑試看 CSV 記錄。":["点左下角切换统计与趋势图，向下滑预览 CSV 记录。","Tap the lower left for statistics or trend. Swipe down to preview CSV recording."],
 
  // index
- "WaifuMeter · DM40 主題編輯器 · WD24":["WaifuMeter · DM40 主题编辑器 · WD24","WaifuMeter · DM40 Theme Editor · WD24"],
+ "WaifuMeter · DM40 主題編輯器 · WD28":["WaifuMeter · DM40 主题编辑器 · WD28","WaifuMeter · DM40 Theme Editor · WD28"],
  "用 WaifuMeter 編輯 DM40A、DM40B、DM40C 的互動角色、表情、觸摸區與配色，在瀏覽器預覽並匯出 WDSKIN.DAT。":["用 WaifuMeter 编辑 DM40A、DM40B、DM40C 的互动角色、表情、触摸区与配色，在浏览器中预览并导出 WDSKIN.DAT。","Customize DM40A, DM40B and DM40C characters, expressions, touch zones and colors in WaifuMeter. Preview your theme in the browser and export WDSKIN.DAT."],
  "開啟素材包":["打开素材包","Open DAT"],
  "匯出 WDSKIN.DAT":["导出 WDSKIN.DAT","Export WDSKIN.DAT"],
@@ -3835,7 +3835,7 @@ const wmMeter={
  "切換語言":["切换语言","Switch language"],
  "設定 → 其他 → 語言":["设置 → 其他 → 语言","Settings → Other → Language"],
  "安裝與更換主題":["安装与更换主题","Install or change a theme"],
- "首次安裝請下載首裝包，先裝 DM40WD24.BIN，再分次傳送 WDANIM.DAT 和 WDLANG.DAT。日後換主題只需傳送 WDSKIN.DAT。":["首次安装请下载首装包，先安装 DM40WD24.BIN，再分别传送 WDANIM.DAT 和 WDLANG.DAT。以后更换主题只需传送 WDSKIN.DAT。","For a first install, download the setup ZIP. Install DM40WD24.BIN, then transfer WDANIM.DAT and WDLANG.DAT separately. To change themes later, transfer only WDSKIN.DAT."],
+ "首次安裝請下載首裝包，先裝 DM40WD28.BIN，再分次傳送 WDANIM.DAT 和 WDLANG.DAT。日後換主題只需傳送 WDSKIN.DAT。":["首次安装请下载首装包，先安装 DM40WD28.BIN，再分别传送 WDANIM.DAT 和 WDLANG.DAT。以后更换主题只需传送 WDSKIN.DAT。","For a first install, download the setup ZIP. Install DM40WD28.BIN, then transfer WDANIM.DAT and WDLANG.DAT separately. To change themes later, transfer only WDSKIN.DAT."],
  "在「設定 → 其他 → USB 磁碟」選「電腦可編輯」，保持開機並重接 USB。每次只複製一個 DAT 到磁碟根目錄。":["在「设置 → 其他 → USB 磁盘」选择「电脑可编辑」，保持开机并重接 USB。每次只复制一个 DAT 到磁盘根目录。","Select Settings → Other → USB disk → PC can edit. Keep the meter on and reconnect USB. Copy one DAT file per connection to the drive root."],
  "預覽與切換檔位":["预览与切换档位","Preview and switch modes"],
  "角色範本與去背":["角色模板与抠图","Character templates and backgrounds"],
@@ -4122,7 +4122,7 @@ const preferences=(()=>{
   const id=device.value
   // The model badge is painted from the same choice as the bezel.
   const title=['主題編輯器','主题编辑器','Theme Editor'][index+1]
-  document.title='WaifuMeter · '+id+' '+title+' · WD24'
+  document.title='WaifuMeter · '+id+' '+title+' · WD28'
   $('bezelModel').textContent=id
   if(model)refresh()
   document.documentElement.dataset.model=id

@@ -1,15 +1,15 @@
-"""Reproduce the WD24 end-user ZIP offline. This tool never accesses USB."""
+"""Reproduce the WD28 end-user ZIP offline. This tool never accesses USB."""
 from pathlib import Path
 from hashlib import sha256
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 import argparse
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "downloads" / "WaifuMeter-WD24-First-Install.zip"
+OUT = ROOT / "downloads" / "WaifuMeter-WD28-First-Install.zip"
 EXPECTED = {
-    "downloads/DM40WD24.BIN": (634880, "5a2b274296b588e62421b510401201967488b4c23affc5ba2ef9aeb78286991c"),
+    "downloads/DM40WD28.BIN": (634752, "5af2273b6aceea7486c24a91d18cfd2ffdd8b9ae3a28f33848031a99fffbba7e"),
     "work/WDANIM.DAT": (1024000, "e47451ac70623e85e0b1b049ae0ce47511ce4b3c1e9a8531ea6d4fcb92d881f4"),
-    "work/wd24fw/firmware/src/WDLANG.DAT": (905216, "e9132939f830ef0d756bf41af26fe80852fa8be5de47a972f83e1bf7b57ff2ef"),
+    "work/wd28fw/firmware/src/WDLANG.DAT": (905216, "e9132939f830ef0d756bf41af26fe80852fa8be5de47a972f83e1bf7b57ff2ef"),
 }
 
 def digest(data):
@@ -20,15 +20,15 @@ def inputs():
     for path, expected in EXPECTED.items():
         payload = (ROOT / path).read_bytes()
         if (len(payload), digest(payload)) != expected:
-            raise ValueError(f"Not a verified WD24 asset: {path}")
+            raise ValueError(f"Not a verified WD28 asset: {path}")
         data[Path(path).name] = payload
     guide = (ROOT / "guide/FIRST-INSTALL.md").read_bytes()
-    if any(name.encode() not in guide for name in data) or b"0.4.1-wd24" not in guide:
-        raise ValueError("First-install guide does not match the WD24 payload")
+    if any(name.encode() not in guide for name in data) or b"0.4.1-wd28" not in guide:
+        raise ValueError("First-install guide does not match the WD28 payload")
     data["README.zh-TW.md"] = guide
     data["NOTICE.md"] = (ROOT / "NOTICE.md").read_bytes()
     data["LICENSE"] = (ROOT / "LICENSE").read_bytes()
-    data["LICENSE-usbd-storage.txt"] = (ROOT / "work/wd24fw/firmware/vendor/usbd-storage/LICENSE").read_bytes()
+    data["LICENSE-usbd-storage.txt"] = (ROOT / "work/wd28fw/firmware/vendor/usbd-storage/LICENSE").read_bytes()
     data["SHA256SUMS.txt"] = "".join(
         f"{digest(body)}  {name}\n" for name, body in data.items()
     ).encode()

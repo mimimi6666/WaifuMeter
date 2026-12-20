@@ -11,7 +11,7 @@ const wmMeter={
  "切換語言":["切换语言","Switch language"],
  "設定 → 其他 → 語言":["设置 → 其他 → 语言","Settings → Other → Language"],
  "安裝與更換主題":["安装与更换主题","Install or change a theme"],
- "首次安裝請下載首裝包，先裝 DM40WD24.BIN，再分次傳送 WDANIM.DAT 和 WDLANG.DAT。日後換主題只需傳送 WDSKIN.DAT。":["首次安装请下载首装包，先安装 DM40WD24.BIN，再分别传送 WDANIM.DAT 和 WDLANG.DAT。以后更换主题只需传送 WDSKIN.DAT。","For a first install, download the setup ZIP. Install DM40WD24.BIN, then transfer WDANIM.DAT and WDLANG.DAT separately. To change themes later, transfer only WDSKIN.DAT."],
+ "首次安裝請下載首裝包，先裝 DM40WD28.BIN，再分次傳送 WDANIM.DAT 和 WDLANG.DAT。日後換主題只需傳送 WDSKIN.DAT。":["首次安装请下载首装包，先安装 DM40WD28.BIN，再分别传送 WDANIM.DAT 和 WDLANG.DAT。以后更换主题只需传送 WDSKIN.DAT。","For a first install, download the setup ZIP. Install DM40WD28.BIN, then transfer WDANIM.DAT and WDLANG.DAT separately. To change themes later, transfer only WDSKIN.DAT."],
  "在「設定 → 其他 → USB 磁碟」選「電腦可編輯」，保持開機並重接 USB。每次只複製一個 DAT 到磁碟根目錄。":["在「设置 → 其他 → USB 磁盘」选择「电脑可编辑」，保持开机并重接 USB。每次只复制一个 DAT 到磁盘根目录。","Select Settings → Other → USB disk → PC can edit. Keep the meter on and reconnect USB. Copy one DAT file per connection to the drive root."],
  "預覽與切換檔位":["预览与切换档位","Preview and switch modes"],
  "角色範本與去背":["角色模板与抠图","Character templates and backgrounds"],

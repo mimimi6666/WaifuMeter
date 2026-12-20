@@ -4,7 +4,7 @@
 'use strict';
 const fs=require('node:fs'),z=require('node:zlib'),assert=require('node:assert/strict'),{createCanvas,GlobalFonts,Path2D}=require('@napi-rs/canvas');
 process.chdir(__dirname);
-const dir='wd24fw/firmware/src/',LIMIT=512*1024,PAGE=4096;
+const dir='wd28fw/firmware/src/',LIMIT=512*1024,PAGE=4096;
 const langs=['Hant','Hans'];
 function hash(key,small){let h=small?7331:2166136261;for(let x of Buffer.from(key))h=Math.imul(h^x,16777619);return h>>>0}
 function half(lang) {

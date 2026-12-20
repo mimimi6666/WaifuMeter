@@ -1,0 +1,7 @@
+DM40WD28.BIN 5af2273b6aceea7486c24a91d18cfd2ffdd8b9ae3a28f33848031a99fffbba7e
+Offline linked key renderer. Checking 7 key bounds, alternate marks and captions.
+PASS A keys-en °C/F, continuity, V/A/W coupling, Ω ON, all captions; accent=86ff text=efff selected=08c4
+PASS B keys-cn °C/F, continuity, V/A/W coupling, Ω ON, all captions; accent=86ff text=efff selected=08c4
+PASS C keys-tw °C/F, continuity, V/A/W coupling, Ω ON, all captions; accent=86ff text=efff selected=08c4
+PASS 69 linked ARM key renders, matching mask pixels, no writes outside button tiles.
+VERIFIED 5af2273b6aceea7486c24a91d18cfd2ffdd8b9ae3a28f33848031a99fffbba7e

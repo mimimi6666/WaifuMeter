@@ -4,15 +4,15 @@ const fs=require('node:fs'),path=require('node:path'),z=require('node:zlib')
 const cp=require('node:child_process'),vm=require('node:vm'),assert=require('node:assert/strict')
 process.chdir(path.resolve(__dirname,'..'))
 const read=f=>fs.readFileSync(f,'utf8').replaceAll('\r','')
-const out=fs.mkdtempSync(path.resolve('wd24-meter-'))
-const base='wd24fw/firmware/tools/ui-render/'
-const test=read(base+'main.rs').replaceAll('../../src/','wd24fw/firmware/src/')
+const out=fs.mkdtempSync(path.resolve('wd28-meter-'))
+const base='wd28fw/firmware/tools/ui-render/'
+const test=read(base+'main.rs').replaceAll('../../src/','wd28fw/firmware/src/')
  .replace(/^mod (host|scope_add|decode_ui|readme|manual|stock);/gm,(_,m)=>'#[path="'+base+m+'.rs"]mod '+m+';')
  .replace('fn main() {','fn unused_original_main() {')
  .replace('pub mod probe {','pub mod probe {pub fn begin_key(kind:u8,bg:u16,_:u32){begin(kind,bg)}')+'\n'+
- read('wd24-ui-test.rs').split('fn check_keys(')[0]+read('wd21-studio/meter-samples.rs')
+ read('wd28-ui-test.rs').split('fn check_keys(')[0]+read('wd21-studio/meter-samples.rs')
 const src=path.join(out,'render.rs'),exe=path.join(out,process.platform==='win32'?'render.exe':'render')
-fs.writeFileSync(src,test.replaceAll('"wd24fw/', '"../wd24fw/').replaceAll('"WDANIM.DAT"','"../WDANIM.DAT"'))
+fs.writeFileSync(src,test.replaceAll('"wd28fw/', '"../wd28fw/').replaceAll('"WDANIM.DAT"','"../WDANIM.DAT"'))
 const opt={env:{...process.env,CARGO_PKG_VERSION:'0.4.1'},windowsHide:true,stdio:'inherit'}
 cp.execFileSync('rustc',['--edition','2021','--cfg','test','-C','opt-level=1','-A','warnings',src,'-o',exe],opt)
 const {brush,unpack,validate}=vm.runInNewContext(read('wd21-studio/codec.js')+'\n'+read('wd21-studio/brush.js')+'\n;({brush,unpack,validate})')

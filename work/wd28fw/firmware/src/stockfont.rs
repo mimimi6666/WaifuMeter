@@ -1,0 +1,1366 @@
+//! Text with the stock firmware's bitmap fonts: our own copy of the glyph
+//! tables + bitmaps, embedded from stockfont_data.rs (extracted by
+//! tools/mkstockfont.py), so no stock app in flash is needed.
+//! Stock format and placement rules: stock/re/analysis/gui_v2_6.h sec. 5;
+//! our storage (docs/fonts.md): CJK glyphs dropped, 4 bpp glyphs as
+//! Huffman-coded row tokens (HUF), 1 bpp glyphs cropped to their ink rows;
+//! the drawn pixels are the stock ones (tools/font-matrix).
+//!
+//! Placement: glyph top = line_top + line_h - descent - h - yoff;
+//! pen += adv + spacing.
+
+use crate::lcd::{self, Color};
+
+/// A font, keyed by its original stock font-object address.
+#[derive(Clone, Copy)]
+pub struct FontId(pub u32);
+pub type Font = FontId;
+
+/// Keep the stock address at the call site for identification, then
+/// resolve constant font arguments at compile time.
+#[allow(non_snake_case)]
+pub const fn Font(addr: u32) -> Font {
+    FontId(data::index(addr))
+}
+
+// The glyph struct and the per-font data-access layer (Font::valid/line_h/
+// descent/glyph and Glyph::alpha) live in `mod data`; its `Glyph` is
+// re-exported below.
+pub use data::Glyph;
+use data::{Cur, MAXW};
+
+// ---- Our embedded copy of the stock fonts ----
+mod data {
+    use super::Font;
+
+    /// Glyph bitmap formats. BIT1: 1 bpp, column-major MSB-first, only the
+    /// glyph's ink rows t .. t + ih stored (ih per column). RAW4: 4 bpp
+    /// column-major, high nibble first (our own glyphs, stockfont_w.rs).
+    /// HUF: 4 bpp row tokens, Huffman coded (tools/mkstockfont.py; docs/fonts.md):
+    /// per row L(v) one pixel of coverage 1..14, F0(n) / F15(n) n pixels of
+    /// 0 / 15, C(E) as a row's first token: the row above again; n = a
+    /// length class (CLS_LO, CLS_EB extra bits) or EOL (to the row end).
+    /// Each token is a canonical Huffman code of its context (the previous
+    /// token's kind in the row, HUF_CNT / HUF_SYM), then its extra bits, MSB
+    /// first. No token crosses a row end; a glyph starts at a byte boundary.
+    pub const BIT1: u8 = 0;
+    pub const RAW4: u8 = 1;
+    pub const HUF: u8 = 2;
+
+    /// Token kinds (symbol >> 4).
+    const K_L: u8 = 0;
+    const K_F15: u8 = 2;
+    /// Run length classes: first length and extra bits; class EOL = to the
+    /// end of the row.
+    const CLS_LO: [u8; 12] = [1, 2, 3, 4, 5, 6, 7, 9, 13, 21, 37, 0];
+    const CLS_EB: [u8; 12] = [0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 0];
+    const EOL: u8 = 11;
+
+    /// Widest glyph (F78 'O' = 64; the generator asserts it): row buffer size.
+    pub const MAXW: usize = 64;
+
+    include!("wd4_metrics.rs");
+    // WD10: store only the 32-bit physical metrics. Font entry bits 30:31
+    // carry the remaining two bits of the signed baseline offset.
+    const fn compress() -> [u32;METRICS.len()] {
+        let mut out=[0;METRICS.len()];
+        let mut k=0;
+        while k<out.len() {
+            let [w,h,a,y,t,i]=METRICS[k];
+            let gap=a+1-w;
+            let tail=h-i;
+            let bias=y.wrapping_add(7);
+            assert!(w>0 && w<=64 && h<128 && gap<32 && t<32 && tail<32 && bias<64);
+            out[k]=(w-1) as u32 | (h as u32)<<6 | (gap as u32)<<13 |
+                (t as u32)<<18 | (tail as u32)<<23 | (bias as u32)<<28;
+            k+=1;
+        }
+        out
+    }
+    static COMPACT:[u32;METRICS.len()]=compress();
+    const _:()=assert!(METRICS.len()<=512);
+    /// Code in ascending order, 13-bit byte offset, 9-bit metrics, 2-bit baseline.
+    pub type Entry = [u8;4];
+
+    // Six full ASCII maps already describe the character by its index.
+    // Keep the exact 24 metric/offset bits. Validate every omitted key at
+    // compile time, including F14's missing DEL before the three symbols.
+    const fn ascii<const N:usize>(entries:[Entry;N])->[[u8;3];N] {
+        assert!(N>=96 && N<=98);
+        let mut result=[[0;3];N];
+        let mut i=0;
+        while i<N {
+            let [code,a,b,c]=entries[i];
+            assert!(code as usize == i+32+(N==98 && i>=95) as usize);
+            result[i]=[a,b,c];
+            i+=1;
+        }
+        result
+    }
+    const fn key(c:u32)->u8{
+        match c {0..=127=>c as u8,937=>128,8451=>129,8457=>130,_=>255}
+    }
+
+    #[allow(non_snake_case, clippy::too_many_arguments)]
+    const fn E(code: u16, off: u16, w: u8, h: u8, adv: u8, yoff: i8, t: u8, ih: u8) -> Entry {
+        assert!(key(code as u32)!=255 && off<8192);
+        let m=[w,h,adv,yoff as u8,t,ih];
+        let mut k=0;
+        while k<METRICS.len(){
+            let mut i=0;
+            while i<6 && METRICS[k][i]==m[i]{i+=1;}
+            if i==6 {return (key(code as u32) as u32 | (off as u32)<<8 | (k as u32)<<21 |
+                (((yoff+7) as u32>>4)<<30)).to_le_bytes()}
+            k+=1;
+        }
+        panic!("Regenerate wd4_metrics.rs");
+    }
+
+    #[derive(Clone, Copy)]
+    pub struct FontData {
+        pub line_h: u16,
+        pub descent: i16,
+        pub fmt: u8,
+        pub entries: &'static [u8],
+        pub blob: &'static [u8],
+    }
+
+    // Embedded glyph tables + bitmap blobs (generated by tools/mkstockfont.py
+    // from the stock DM40 V2.6 app; our own copy, so no stock app in flash is
+    // needed). Pulled in with include! so stockfont stays a single module; the
+    // path resolves relative to stockfont.rs even inside this inline module.
+    include!("stockfont_data.rs");
+
+    #[derive(Clone, Copy)]
+    pub struct Glyph {
+        /// The font's blob from the glyph's first byte on (the entry's
+        /// offset folded in: 16 bytes per Glyph, and every `Ink` holds 24).
+        blob: &'static [u8],
+        fmt: u8,
+        pub w: u8,
+        pub h: u8,
+        pub adv: u8,
+        pub yoff: i8,
+        t: u8,
+        ih: u8,
+    }
+
+    /// Row cursor of one HUF glyph: rows are decoded in order (a label
+    /// draws top to bottom), so no per-row index is stored. `next` = the row
+    /// the next token starts, `pos` = bit index of the next token, `src` =
+    /// bit index of the last literal row (a copied row is decoded from there).
+    #[derive(Clone, Copy, Default)]
+    pub struct Cur {
+        pos: u16,
+        src: u16,
+        next: u8,
+    }
+
+    /// Bits of the first-level decode table: 95 % of the tokens have a
+    /// code this short (tools/mkstockfont.py prints the share).
+    const LUTK: u32 = 6;
+
+    /// Per context, per LUTK-bit prefix: len << 8 | symbol of the code it
+    /// starts with, 0 = a longer code. Built from HUF_CNT / HUF_SYM at the
+    /// first glyph lookup (lut_init); 512 bytes in SRAM (TCM is the stack).
+    #[cfg_attr(target_os = "none", link_section = ".sram_bss")]
+    static mut LUT: [[u16; 1 << LUTK]; HUF_CNT.len()] = [[0; 1 << LUTK]; HUF_CNT.len()];
+    #[cfg_attr(target_os = "none", link_section = ".sram_bss")]
+    static mut LUT_OK: bool = false;
+
+    fn lut_init() {
+        // Single-threaded, never from the ISR.
+        let lut = unsafe { &mut *core::ptr::addr_of_mut!(LUT) };
+        for (ctx, t) in lut.iter_mut().enumerate() {
+            let (mut code, mut idx) = (0usize, HUF_SOFF[ctx] as usize);
+            for (l, &n) in HUF_CNT[ctx].iter().enumerate() {
+                let l = l + 1;
+                for _ in 0..n {
+                    if l <= LUTK as usize {
+                        let sh = LUTK as usize - l;
+                        let e = (l as u16) << 8 | HUF_SYM.get(idx).copied().unwrap_or(0) as u16;
+                        for v in t.iter_mut().skip(code << sh).take(1 << sh) {
+                            *v = e;
+                        }
+                    }
+                    code += 1;
+                    idx += 1;
+                }
+                code <<= 1;
+            }
+        }
+        unsafe { *core::ptr::addr_of_mut!(LUT_OK) = true };
+    }
+
+    /// Canonical decode bit by bit from the per-length counts: (symbol,
+    /// code length) of the code at the top of `win`; a code that is not in
+    /// the table reads as symbol 0 (one pixel of coverage 0).
+    #[inline(never)]
+    fn slow(mut win: u32, ctx: usize) -> (u8, u32) {
+        let (mut code, mut first, mut idx) = (0u32, 0u32, 0u32);
+        let mut l = 0u32;
+        for &c in HUF_CNT[ctx].iter() {
+            code |= win >> 31;
+            win <<= 1;
+            l += 1;
+            let c = c as u32;
+            let d = code.wrapping_sub(first);
+            if d < c {
+                return (HUF_SYM.get(HUF_SOFF[ctx] as usize + (idx + d) as usize).copied().unwrap_or(0), l);
+            }
+            idx += c;
+            first = (first + c) << 1;
+            code <<= 1;
+        }
+        (0, l)
+    }
+
+    impl Glyph {
+        pub const EMPTY: Glyph = Glyph { blob: &[], fmt: BIT1, w: 0, h: 0, adv: 0, yoff: 0, t: 0, ih: 0 };
+
+        /// A glyph of our own (stockfont_w.rs): column-major, uncropped.
+        pub fn own(b: &'static [u8], four: bool, w: u8, h: u8, adv: u8, yoff: i8) -> Glyph {
+            Glyph { blob: b, fmt: if !four { BIT1 } else if b.len()*2 < w as usize*h as usize { HUF } else { RAW4 }, w, h, adv, yoff, t: 0, ih: h }
+        }
+
+        /// Coverage 0..15 of pixel (x, y) inside the glyph box, random access
+        /// (Ink::at, the scope markers: 1 bpp fonts). A HUF glyph decodes
+        /// its rows up to y (slow; the drawing paths use `row`).
+        pub fn alpha(&self, x: u32, y: u32) -> u8 {
+            match self.fmt {
+                BIT1 => {
+                    let (t, ih) = (self.t as u32, self.ih as u32);
+                    if y < t || y >= t + ih {
+                        return 0;
+                    }
+                    let p = x * ih + y - t;
+                    match self.blob.get((p / 8) as usize) {
+                        Some(b) if b & (0x80 >> (p & 7)) != 0 => 15,
+                        _ => 0,
+                    }
+                }
+                RAW4 => self.nib(x * self.h as u32 + y),
+                _ => {
+                    if x >= self.w as u32 || y >= self.h as u32 {
+                        return 0;
+                    }
+                    let mut buf = [0u8; MAXW];
+                    let mut c = Cur::default();
+                    self.row(&mut c, y, &mut buf);
+                    buf.get(x as usize).copied().unwrap_or(0)
+                }
+            }
+        }
+
+        /// Column walk of row `y` for the formats with random access (not
+        /// HUF): Some((index of column 0, step per column)) for `at`, None
+        /// when the row has no ink (BIT1 rows outside t .. t + ih).
+        #[inline(always)]
+        pub fn col_walk(&self, y: u32) -> Option<Option<(u32, u32)>> {
+            match self.fmt {
+                BIT1 => {
+                    let (t, ih) = (self.t as u32, self.ih as u32);
+                    Some(if y < t || y >= t + ih { None } else { Some((y - t, ih)) })
+                }
+                RAW4 => Some(Some((y, self.h as u32))),
+                _ => None,
+            }
+        }
+
+        /// Coverage at index `p` of a `col_walk`.
+        #[inline(always)]
+        pub fn at(&self, p: u32) -> u8 {
+            if self.fmt == BIT1 {
+                match self.blob.get((p / 8) as usize) {
+                    Some(b) if b & (0x80 >> (p & 7)) != 0 => 15,
+                    _ => 0,
+                }
+            } else {
+                self.nib(p)
+            }
+        }
+
+        #[inline(always)]
+        fn nib(&self, p: u32) -> u8 {
+            let b = self.blob.get((p / 2) as usize).copied().unwrap_or(0);
+            if p & 1 == 0 { b >> 4 } else { b & 0xF }
+        }
+
+        /// Coverage of row `y` (0..h) into buf[..w]. HUF walks forward from
+        /// `c` (asking the same row again or any later row is cheap, an
+        /// earlier one restarts from the top); the other formats ignore it.
+        pub fn row(&self, c: &mut Cur, y: u32, buf: &mut [u8; MAXW]) {
+            let w = (self.w as usize).min(MAXW);
+            match self.fmt {
+                BIT1 => {
+                    let (t, ih) = (self.t as u32, self.ih as u32);
+                    if y < t || y >= t + ih {
+                        buf[..w].fill(0);
+                        return;
+                    }
+                    let mut p = y - t;
+                    for v in buf[..w].iter_mut() {
+                        *v = match self.blob.get((p / 8) as usize) {
+                            Some(b) if b & (0x80 >> (p & 7)) != 0 => 15,
+                            _ => 0,
+                        };
+                        p += ih;
+                    }
+                }
+                RAW4 => {
+                    let h = self.h as u32;
+                    let mut p = y;
+                    for v in buf[..w].iter_mut() {
+                        *v = self.nib(p);
+                        p += h;
+                    }
+                }
+                _ => {
+                    let (s, lit) = self.seek(c, y, w);
+                    let e = self.runs::<true>(s, w, buf);
+                    if lit {
+                        c.pos = e as u16;
+                    }
+                }
+            }
+        }
+
+        /// HUF only: hand the coverage of columns x0 .. x1 of row `y` to
+        /// `f` as runs, f(coverage, count), decoded straight from the runs
+        /// (no row buffer). Same cursor rules as `row`.
+        #[inline(always)]
+        pub fn row_runs<F: FnMut(u8, u16)>(&self, c: &mut Cur, y: u32, x0: usize, x1: usize, mut f: F) {
+            let w = (self.w as usize).min(MAXW);
+            let (mut p, lit) = self.seek(c, y, w);
+            let mut x = 0usize;
+            let mut ctx = 0usize;
+            while x < w {
+                let (k, v, l) = self.token(&mut p, ctx, x, w);
+                ctx = (1 + k as usize) & 3;
+                let e = (x + l).min(w);
+                let (a, b) = (x.max(x0), e.min(x1));
+                if a < b {
+                    f(v, (b - a) as u16);
+                }
+                x = e;
+            }
+            if lit {
+                c.pos = p as u16;
+            }
+        }
+
+        // One non-generic emitter for both stock-font drawing paths.
+        #[inline(never)]
+        pub fn emit(&self, c:&mut Cur, y:u32, x0:usize, x1:usize, out:&mut crate::lcd::Out, lut:&[u16;16]) {
+            self.row_runs(c, y, x0, x1, |a,n| out.run(lut[a as usize],n));
+        }
+
+        /// Move the cursor to row `y`: (bit index where row y's tokens
+        /// start, true if that is a new literal row whose end the caller
+        /// stores in c.pos). Same row again: its start; a later row: skips
+        /// the rows between; an earlier row: from the top.
+        fn seek(&self, c: &mut Cur, y: u32, w: usize) -> (u32, bool) {
+            let y = y.min(255);
+            if y + 1 == c.next as u32 {
+                return (c.src as u32, false);
+            }
+            if y < c.next as u32 {
+                *c = Cur::default();
+            }
+            while (c.next as u32) < y {
+                let (s, lit) = self.begin(c);
+                if lit {
+                    c.pos = self.runs::<false>(s, w, &mut [0; MAXW]) as u16;
+                }
+            }
+            self.begin(c)
+        }
+
+        /// Start the next row: a copy of the last literal row (C(E): its
+        /// start, false), else a literal row at c.pos (true).
+        fn begin(&self, c: &mut Cur) -> (u32, bool) {
+            c.next = c.next.wrapping_add(1);
+            let p = c.pos as u32;
+            if HUF_COPY_LEN > 0 && self.peek(p) >> (32 - HUF_COPY_LEN) == HUF_COPY_CODE {
+                c.pos += HUF_COPY_LEN as u16;
+                return (c.src as u32, false);
+            }
+            c.src = c.pos;
+            (p, true)
+        }
+
+        /// 32 bits of the blob from bit `p` on, MSB first (zeros past the end).
+        #[inline(always)]
+        fn peek(&self, p: u32) -> u32 {
+            let i = (p >> 3) as usize;
+            let v = match self.blob.get(i..i + 4) {
+                Some(s) => u32::from_be_bytes([s[0], s[1], s[2], s[3]]),
+                None => {
+                    let mut v = 0u32;
+                    for k in 0..4 {
+                        v = v << 8 | self.blob.get(i + k).copied().unwrap_or(0) as u32;
+                    }
+                    v
+                }
+            };
+            v << (p & 7)
+        }
+
+        /// One token at bit `p` (advanced past it) in context `ctx`, at
+        /// column x of a w-pixel row: (kind, coverage, pixels). A code that
+        /// is not in the table reads as one pixel of coverage 0.
+        #[inline(never)]
+        fn token(&self, p: &mut u32, ctx: usize, x: usize, w: usize) -> (u8, u8, usize) {
+            let ctx = ctx % HUF_CNT.len();
+            let w0 = self.peek(*p);
+            // Codes of up to LUTK bits from the table (lut_init), longer
+            // ones bit by bit from the per-length counts.
+            let e = unsafe { (*core::ptr::addr_of!(LUT))[ctx][(w0 >> (32 - LUTK)) as usize] };
+            let (s, l) = if e != 0 { (e as u8, (e >> 8) as u32) } else { slow(w0, ctx) };
+            let win = w0 << l;
+            *p += l;
+            let kind = s >> 4;
+            if kind == K_L {
+                return (kind, s & 15, 1);
+            }
+            let c = (s & 15).min(EOL) as usize;
+            let n = if c == EOL as usize {
+                w.saturating_sub(x)
+            } else {
+                let e = CLS_EB[c] as u32;
+                *p += e;
+                CLS_LO[c] as usize + if e > 0 { (win >> (32 - e)) as usize } else { 0 }
+            };
+            (kind, if kind == K_F15 { 15 } else { 0 }, n)
+        }
+
+        /// One literal row of tokens from bit `p` into o[..w] (if PUT);
+        /// returns the bit index after the row.
+        #[inline(always)]
+        fn runs<const PUT: bool>(&self, mut p: u32, w: usize, o: &mut [u8; MAXW]) -> u32 {
+            let w = w.min(MAXW);
+            let mut x = 0usize;
+            let mut ctx = 0usize;
+            while x < w {
+                let (k, v, l) = self.token(&mut p, ctx, x, w);
+                let e = (x + l).min(w);
+                if PUT {
+                    for d in &mut o[x..e] {
+                        *d = v;
+                    }
+                }
+                x = e;
+                ctx = (1 + k as usize) & 3;
+            }
+            p
+        }
+    }
+
+    impl Font {
+        pub fn line_h(&self) -> u16 {
+            font_data(self.0).map_or(0, |f| f.line_h)
+        }
+
+        pub fn descent(&self) -> i16 {
+            font_data(self.0).map_or(0, |f| f.descent)
+        }
+
+        pub fn glyph(&self, code: u32) -> Option<Glyph> {
+            let fd = font_data(self.0)?;
+            if fd.fmt == HUF && !unsafe { *core::ptr::addr_of!(LUT_OK) } {
+                lut_init();
+            }
+            let code = key(code);
+            let e = fd.entries;
+            let packed=if e.len()>=96*3 {
+                let mut i=code.checked_sub(32)?;
+                if e.len()==98*3 {
+                    if code==127 {return None}
+                    if code>127 {i-=1}
+                }
+                let &[a,b,c]=e.get(3*i as usize..)?.first_chunk()?;
+                u32::from_le_bytes([0,a,b,c])
+            } else {
+                let (mut lo,mut hi)=(0,e.len()/4);
+                while lo<hi {
+                    let mid=(lo+hi)/2;
+                    if e[mid*4]<code {lo=mid+1}else{hi=mid}
+                }
+                let p=u32::from_le_bytes(*e[lo*4..].first_chunk()?);
+                if p as u8!=code {return None}
+                p
+            };
+                    let m=COMPACT[((packed>>21)&511)as usize];
+                    let w=(m&63) as u8+1;
+                    let h=((m>>6)&127) as u8;
+                    let adv=w-1+((m>>13)&31) as u8;
+                    let t=((m>>18)&31) as u8;
+                    let ih=h-((m>>23)&31) as u8;
+                    let yoff=(((packed>>30)<<4)|(m>>28)) as i8-7;
+                    return Some(Glyph {
+                        blob: fd.blob.get(((packed>>8)&8191)as usize..).unwrap_or(&[]),
+                        fmt: fd.fmt,
+                        w,h,adv,yoff:yoff as i8,t,ih,
+                    })
+        }
+    }
+}
+
+// Fonts used by the multimeter page (stock font-object addresses).
+pub const F78: Font = Font(0x0806_5070); // main readout
+pub const UNIT: Font = Font(0x0805_ECB8); // main unit
+pub const LETTERS: Font = Font(0x0805_DAB4); // button letters V/A, digits/units
+pub const F21: Font = Font(0x0806_67F8); // status bar
+pub const F14: Font = Font(0x0805_B138); // small labels, 1 bpp
+pub const HIST: Font = Font(0x0806_C3E8); // history boxes, 1 bpp
+pub const ASCII26: Font = Font(0x0805_92F0); // scope / generator
+pub const AUX_TAG: Font = Font(0x0805_965C);
+pub const MODE: Font = Font(0x0805_9D00); // 0x04 DC .. 0x08 diode, 32 px
+pub const BTN_GLYPH: Font = Font(0x0805_A9FC); // 04..08, 0x10 Hz, 0x11 cap, ohm, C
+pub const BATTERY: Font = Font(0x0804_FA4C); // 0x22..0x27
+pub const LOCK: Font = Font(0x0806_BF24); // 0x20 closed, 0x21 open
+pub const SAVE_BT: Font = Font(0x0805_B2E8); // 0x21 Bluetooth, 0x22 USB (ours)
+pub const ON_TAG: Font = Font(0x0806_C724);
+pub const LIGHTNING: Font = Font(0x0805_A0E0);
+pub const TEXT22: Font = Font(0x0806_B13C); // menu text, class B, 1 bpp (+ our ℃ / ℉)
+
+/// Stock alignment 0..8: 0 left/top, 1 left/vcenter, 2 left/bottom, 3 right/top,
+/// 4 right/vcenter, 5 right/bottom, 6 hcenter/top, 7 hcenter/bottom, 8 center.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Rect {
+    pub x: i16,
+    pub y: i16,
+    pub w: i16,
+    pub h: i16,
+}
+
+pub const fn rect(x: i16, y: i16, w: i16, h: i16) -> Rect {
+    Rect { x, y, w, h }
+}
+
+const MAXG: usize = 48;
+
+struct Placed {
+    g: Glyph,
+    x: i16,
+    y: i16,
+    /// Synthesised glyph (`glyph_or_twin`): the bitmap drawn a second time
+    /// `twin` px to the right (max coverage of the two); 0 = plain.
+    twin: i16,
+    /// Row cursor (HUF glyphs decode their rows in order).
+    cur: Cur,
+}
+
+/// Every character of `s` has a glyph in `font` (W, k: ours where missing).
+pub fn has_all(font: Font, s: &str) -> bool {
+    s.chars().all(|c| glyph_or_twin(font, c).is_some())
+}
+
+// Glyphs of our own for the stock DMM fonts without them (tools/mkwglyph.py).
+include!("stockfont_w.rs");
+// The USB symbol for the status bar (tools/mkusbglyph.py).
+include!("stockfont_usb.rs");
+
+/// Hand-drawn 1 bpp glyphs, column-major, MSB first. SC_F12 (the scope bar's
+/// 12 px font has ASCII only): Ω and ° for the REC mark's function
+/// (scope_ui::rec_unit), drawn on the font's cap rows (2..10) with its 2 px
+/// stems. F14: σ for the DMM statistics column (ui.rs), the font's 'o' with
+/// its top bar run out to the right, on the x-height rows.
+///   Ω  ...###..  ..##.##.  .##...##  .##...##  .##...##  ..##.##.
+///      ...#.#..  ...#.#..  .###.###        °  ..##.  .#..#  .#..#  ..##.
+///   σ  .######  ##..##.  ##..##.  ##..##.  ##..##.  ##..##.  .####..
+static HAND_GLYPHS: [(u32, char, bool, u8, u8, u8, i8, &[u8]); 3] = [
+    (0x0804_F24C, '\u{3a9}', false, 8, 9, 8, 1, &[0x00, 0x1c, 0x5f, 0x38, 0xf8, 0x06, 0x3d, 0xf2, 0x71]),
+    (0x0804_F24C, '\u{b0}', false, 5, 4, 6, 6, &[0x06, 0x99, 0x60]),
+    (0x0805_B138, '\u{3c3}', false, 7, 7, 7, 0, &[0x7d, 0xfe, 0x0c, 0x1f, 0xff, 0xa0, 0x00]),
+];
+
+/// Glyph of `ch`. The stock DMM fonts have only the units they need: no W in
+/// UNIT / LETTERS / SC_DIGITS / HIST (power meter, dmm::pw), no k in LETTERS
+/// ("kWh"); those take ours of the same face (stockfont_w.rs), any other font
+/// without a W two of its 'V' overlapped, the second `twin` px to the right.
+/// Returns (glyph, twin).
+fn glyph_or_twin(font: Font, ch: char) -> Option<(Glyph, i16)> {
+    if let Some(g) = font.glyph(ch as u32) {
+        return Some((g, 0));
+    }
+    let addr = *data::ADDRS.get(font.0 as usize)?;
+    match OWN_GLYPHS.iter().chain(USB_GLYPHS.iter()).chain(HAND_GLYPHS.iter()).find(|o| o.0 == addr && o.1 == ch) {
+        Some(&(_, _, four, w, h, adv, yoff, b)) => Some((Glyph::own(b, four, w, h, adv, yoff), 0)),
+        None if ch == 'W' => font.glyph('V' as u32).map(|g| (g, (g.w as i16 * 9 + 8) / 16)),
+        None => None,
+    }
+}
+
+/// Coverage at column `gx` (0 .. w + twin) of a glyph row decoded into
+/// `buf` (`Glyph::row`), the synthesised twin included.
+#[inline(always)]
+fn twin_buf(buf: &[u8; MAXW], w: u8, twin: i16, gx: usize) -> u8 {
+    let w = (w as usize).min(MAXW);
+    let a = if gx < w { buf[gx] } else { 0 };
+    let t = twin as usize;
+    if t > 0 && gx >= t && gx - t < w { a.max(buf[gx - t]) } else { a }
+}
+
+/// Coverage of a placed glyph at column `gx` (0.. w + twin) and row `gy`.
+fn twin_alpha(g: &Glyph, twin: i16, gx: u32, gy: u32) -> u8 {
+    let w = g.w as u32;
+    let a = if gx < w { g.alpha(gx, gy) } else { 0 };
+    let t = twin as u32;
+    if t > 0 && gx >= t && gx - t < w { a.max(g.alpha(gx - t, gy)) } else { a }
+}
+
+fn layout(font: Font, r: Rect, text: &str, align: u8, spacing: i8, out: &mut [Option<Placed>; MAXG]) -> usize {
+    // Measure.
+    let mut n = 0;
+    let mut tw: i32 = 0;
+    let mut last_w = 0i32;
+    let mut pen = 0i32;
+    let lh = font.line_h() as i32;
+    let mut xs = [0i32; MAXG];
+    let mut gs: [Option<(Glyph, i16)>; MAXG] = [None; MAXG];
+    for ch in text.chars() {
+        if n == MAXG {
+            break;
+        }
+        let g = glyph_or_twin(font, ch);
+        xs[n] = pen;
+        gs[n] = g;
+        match g {
+            Some((g, tw)) => {
+                // A space advances at least a third of the line height: the
+                // stock F14 space glyph advances 1 px ("40rows").
+                pen += (if ch == ' ' { (g.adv as i32).max(lh / 3) } else { g.adv as i32 + tw as i32 }) + spacing as i32;
+                last_w = g.w as i32 + tw as i32;
+            }
+            None => {
+                pen += lh;
+                last_w = lh;
+            }
+        }
+        n += 1;
+    }
+    if n > 0 {
+        tw = xs[n - 1] + last_w;
+    }
+    let th = lh;
+    let ox = match align {
+        0..=2 => 0,
+        3..=5 => r.w as i32 - tw,
+        _ => (r.w as i32 - tw) >> 1,
+    };
+    let oy = match align {
+        0 | 3 | 6 => 0,
+        2 | 5 | 7 => r.h as i32 - th,
+        _ => (r.h as i32 - th) >> 1,
+    };
+    let desc = font.descent() as i32;
+    for i in 0..n {
+        out[i] = gs[i].map(|(g, twin)| Placed {
+            g,
+            x: (r.x as i32 + ox + xs[i]) as i16,
+            y: (r.y as i32 + oy + lh - desc - g.h as i32 - g.yoff as i32) as i16,
+            twin,
+            cur: Cur::default(),
+        });
+    }
+    #[cfg(test)]
+    probe_fit(r, text, out[..n].iter().flatten().map(|p| (&p.g, p.twin, p.x, p.y)), 4);
+    n
+}
+
+/// ui-render's clip rule (cfg(test)): the ink (pixels of coverage >= `thr`
+/// of 15) of a text laid out in `r` must lie inside `r` (`label` / `paint`
+/// cut what is outside; `glyphs` would draw over its neighbour). The glyph
+/// boxes are not enough: a bitmap has blank columns / rows.
+#[cfg(test)]
+static mut FIT_EXEMPT: bool = false;
+
+/// Stock-replica texts whose stock box cuts them (scope_ui brackets): not
+/// reported by `probe_fit` while on.
+#[cfg(test)]
+pub fn fit_exempt(on: bool) {
+    unsafe { FIT_EXEMPT = on };
+}
+
+#[cfg(test)]
+fn probe_fit<'a>(r: Rect, text: &str, gs: impl Iterator<Item = (&'a Glyph, i16, i16, i16)>, thr: u8) {
+    if unsafe { FIT_EXEMPT } {
+        return;
+    }
+    let (rx0, ry0, rx1, ry1) = (r.x as i32, r.y as i32, r.x as i32 + r.w as i32 - 1, r.y as i32 + r.h as i32 - 1);
+    let mut b = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
+    for (g, twin, x, y) in gs {
+        let (gw, gh) = (g.w as i32 + twin as i32, g.h as i32);
+        // Only glyph boxes that cross the box edge can have ink outside.
+        if x as i32 >= rx0 && y as i32 >= ry0 && x as i32 + gw - 1 <= rx1 && y as i32 + gh - 1 <= ry1 {
+            continue;
+        }
+        for gy in 0..g.h as u32 {
+            for gx in 0..(g.w as i16 + twin).max(0) as u32 {
+                if twin_alpha(g, twin, gx, gy) >= thr {
+                    let (px, py) = (x as i32 + gx as i32, y as i32 + gy as i32);
+                    b = (b.0.min(px), b.1.min(py), b.2.max(px), b.3.max(py));
+                }
+            }
+        }
+    }
+    if b.0 <= b.2 && (b.0 < rx0 || b.1 < ry0 || b.2 > rx1 || b.3 > ry1) {
+        crate::probe::fit((rx0, ry0, rx1, ry1), b, text);
+    }
+}
+
+/// 16-step colour ramp bg..fg for one label (avoids per-pixel arithmetic).
+pub fn ramp(fg: Color, bg: Color) -> [Color; 16] {
+    let (fg,bg)=crate::dragon_art::pair(fg,bg);
+    let mut t = [0; 16];
+    for (a, v) in t.iter_mut().enumerate() {
+        *v = blend(fg, bg, a as u8);
+    }
+    t
+}
+
+fn blend(fg: Color, bg: Color, a: u8) -> Color {
+    if a == 0 {
+        return bg;
+    }
+    if a >= 15 {
+        return fg;
+    }
+    let a = a as i32;
+    let ch = |c: Color, s: u32, m: u32| ((c as u32 >> s) & m) as i32;
+    let mix = |s: u32, m: u32| ((ch(bg, s, m) + (ch(fg, s, m) - ch(bg, s, m)) * a / 15) as u32 & m) << s;
+    (mix(11, 0x1F) | mix(5, 0x3F) | mix(0, 0x1F)) as Color
+}
+
+/// Draw `text` in `r` (background `bg` fills the whole rect, so a redraw
+/// replaces the old text without flicker).
+pub fn label(font: Font, r: Rect, text: &str, fg: Color, bg: Color, align: u8, spacing: i8) {
+    if r.w <= 0 || r.h <= 0 {
+        return;
+    }
+    // A strip pass (lcd.rs "strip rendering"): only the strip's rows.
+    let Some((ya, yb)) = lcd::clip_rows(r.y.max(0), (r.y + r.h - 1).min(lcd::H as i16 - 1)) else {
+        return;
+    };
+    let mut pl: [Option<Placed>; MAXG] = [const { None }; MAXG];
+    let n = layout(font, r, text, align, spacing, &mut pl);
+    let x1 = (r.x + r.w - 1).min(lcd::W as i16 - 1);
+    let (x0, y0, y1) = (r.x.max(0), ya, yb);
+    // Per column: the glyph covering it (last one wins on 1-2 px overlaps of
+    // negative spacing), so each pixel needs one lookup instead of a scan.
+    let mut cover = [u8::MAX; 480];
+    for (gi, p) in pl[..n].iter().enumerate() {
+        if let Some(p) = p {
+            for gx in 0..p.g.w as i16 + p.twin {
+                let x = p.x + gx;
+                if x >= x0 && x <= x1 {
+                    cover[x as usize] = gi as u8;
+                }
+            }
+        }
+    }
+    let lut = ramp(fg, bg);
+    #[cfg(test)]
+    crate::probe::begin(crate::probe::TEXT, bg);
+    lcd::set_window(x0 as u16, y0 as u16, x1 as u16, y1 as u16);
+    // One glyph row at a time (`Glyph::row`): `bi` = the glyph whose row y
+    // is in `buf`.
+    let mut buf = [0u8; MAXW];
+    for y in y0..=y1 {
+        // Runs of columns with the same covering glyph: background runs are
+        // a plain fill, glyph runs read the glyph's row y.
+        let mut bi = u8::MAX;
+        let mut x = x0;
+        let mut out = lcd::row_out(y, x0);
+        while x <= x1 {
+            let gi = cover[x as usize];
+            let mut e = x + 1;
+            while e <= x1 && cover[e as usize] == gi {
+                e += 1;
+            }
+            #[cfg(test)]
+            crate::probe::sub(gi);
+            let hit = match pl.get_mut(gi as usize) {
+                Some(Some(p)) if y >= p.y && y - p.y < p.g.h as i16 => Some(p),
+                _ => None,
+            };
+            match hit {
+                // 1 bpp / raw 4 bpp: straight from the bitmap, a column step
+                // per pixel (column-major bitmap, row-major window).
+                Some(p) if p.twin == 0 && p.g.col_walk(0).is_some() => match p.g.col_walk((y - p.y) as u32).flatten() {
+                    Some((i0, st)) => {
+                        let mut i = i0 + (x - p.x) as u32 * st;
+                        for _ in x..e {
+                            out.px(lut[p.g.at(i) as usize]);
+                            i += st;
+                        }
+                    }
+                    None => out.run(lut[0], (e - x) as u16),
+                },
+                // HUF: the glyph's row y straight from its runs; a twin W
+                // through the row buffer.
+                Some(p) if p.twin == 0 => {
+                    let gx = (x - p.x) as usize;
+                    p.g.emit(&mut p.cur, (y - p.y) as u32, gx, gx + (e - x) as usize, &mut out, &lut);
+                }
+                Some(p) => {
+                    if bi != gi {
+                        p.g.row(&mut p.cur, (y - p.y) as u32, &mut buf);
+                        bi = gi;
+                    }
+                    let gx = (x - p.x) as usize;
+                    for (k, _) in (x..e).enumerate() {
+                        out.px(lut[twin_buf(&buf, p.g.w, p.twin, gx + k) as usize]);
+                    }
+                }
+                None => out.run(lut[0], (e - x) as u16),
+            }
+            x = e;
+        }
+    }
+    #[cfg(test)]
+    crate::probe::end();
+}
+
+/// Glyph `c` of `font` at half size, each pixel the mean coverage of a 2x2
+/// block of the full-size glyph (same face, no extra font data). The glyph is
+/// centred horizontally in `r`, which is painted entirely (`bg` outside the
+/// glyph, so a redraw leaves nothing behind), and sits on `base` (exclusive
+/// bottom y) exactly as the full-size glyph sits on its baseline: full-size
+/// rows 2k, 2k + 1 below/above the baseline become half-size row k, so odd
+/// glyph heights do not shift it. Used for the small +1 digit after the F78
+/// readout.
+pub fn label_half(font: Font, r: Rect, c: char, base: i16, fg: Color, bg: Color) {
+    if r.w <= 0 || r.h <= 0 {
+        return;
+    }
+    let Some((ya, yb)) = lcd::clip_rows(r.y.max(0), (r.y + r.h - 1).min(lcd::H as i16 - 1)) else {
+        return;
+    };
+    let g = font.glyph(c as u32);
+    // Full-size row of glyph row 0, relative to the baseline; left x of the
+    // half-size glyph.
+    let (top, ox) = match &g {
+        Some(g) => (-(g.h as i32 + g.yoff as i32), r.x as i32 + ((r.w as i32 - (g.w as i32 + 1) / 2) >> 1)),
+        None => (0, 0),
+    };
+    let x1 = (r.x + r.w - 1).min(lcd::W as i16 - 1);
+    let (x0, y0, y1) = (r.x.max(0), ya, yb);
+    let lut = ramp(fg, bg);
+    #[cfg(test)]
+    crate::probe::begin(crate::probe::TEXT, bg);
+    lcd::set_window(x0 as u16, y0 as u16, x1 as u16, y1 as u16);
+    let (x0, x1) = (x0 as i32, x1 as i32);
+    let mut rows = [[0u8; MAXW]; 2];
+    let mut cur = Cur::default();
+    for y in y0..=y1 {
+        let gy = 2 * (y as i32 - base as i32) - top;
+        // Columns of this row inside the glyph (gx = 2 (x - ox) in 0..w):
+        // ox ..= ox + (w - 1) / 2; background before and after.
+        let (xa, xb) = match &g {
+            Some(g) if g.w > 0 && gy > -2 && gy < g.h as i32 => (ox.max(x0), (ox + (g.w as i32 - 1) / 2).min(x1)),
+            _ => (x1 + 1, x1),
+        };
+        for _ in x0..xa.min(x1 + 1) {
+            lcd::data(lut[0]);
+        }
+        if let Some(g) = &g {
+            let (w, h) = (g.w as i32, g.h as i32);
+            // Glyph rows gy, gy + 1 (zero outside the glyph).
+            for (k, b) in rows.iter_mut().enumerate() {
+                let py = gy + k as i32;
+                if xa <= xb && py >= 0 && py < h {
+                    g.row(&mut cur, py as u32, b);
+                } else {
+                    b.fill(0);
+                }
+            }
+            for x in xa..=xb {
+                let gx = 2 * (x - ox);
+                let mut s = 0u32;
+                for dx in 0..2 {
+                    let px = gx + dx;
+                    if px < w {
+                        s += rows[0][px as usize] as u32 + rows[1][px as usize] as u32;
+                    }
+                }
+                lcd::data(lut[((s + 2) / 4) as usize]);
+            }
+        }
+        for _ in (xb + 1).max(xa).max(x0)..=x1 {
+            lcd::data(lut[0]);
+        }
+    }
+    #[cfg(test)]
+    crate::probe::end();
+}
+
+/// Fixed-cell label, redrawing only the cells whose character differs from
+/// `prev` (same cell layout assumed; pass an empty `prev` for a full draw).
+/// `grey` (colour, from, previous from): the cells from index `from` on
+/// are drawn in that colour instead of `fg` (the DMM readout's digits below
+/// the accuracy, ../docs/dmm-accuracy.md section 5); a cell whose colour
+/// changed since `previous from` is redrawn.
+pub fn cells_diff(font: Font, r: Rect, text: &str, prev: &str, widths: &[u8], fg: Color, bg: Color, grey: (Color, u8, u8)) {
+    #[cfg(test)]
+    crate::probe::group(true);
+    let mut x = r.x;
+    let mut it = text.chars();
+    let mut ip = prev.chars();
+    let full = prev.is_empty();
+    let (gc, gs, pgs) = grey;
+    for (i, &w) in widths.iter().enumerate() {
+        let c = it.next().unwrap_or(' ');
+        let pc = ip.next();
+        let g = i as u8 >= gs;
+        if full || pc != Some(c) || g != (i as u8 >= pgs) {
+            let mut b = [0u8; 4];
+            label(font, rect(x, r.y, w as i16, r.h), c.encode_utf8(&mut b), if g { gc } else { fg }, bg, 8, 0);
+        }
+        x += w as i16;
+    }
+    let end = r.x + r.w;
+    if full && x < end {
+        lcd::fill_rect(x as u16, r.y as u16, (end - x) as u16, r.h as u16, bg);
+    }
+    #[cfg(test)]
+    crate::probe::group(false);
+}
+
+/// Rounded box (corners cut at `radius`, no anti-aliasing).
+pub fn rbox(r: Rect, radius: i16, color: Color, outside: Color) {
+    let (color,outside)=(if color==0xddff{crate::dragon_art::pick()}else{crate::dragon_art::color(color)},crate::dragon_art::color(outside));
+    let x0 = r.x.max(0);
+    let Some((ya, yb)) = lcd::clip_rows(r.y.max(0), r.y + r.h - 1) else {
+        return;
+    };
+    #[cfg(test)]
+    crate::probe::begin(crate::probe::SHAPE, outside);
+    lcd::set_window(x0 as u16, ya as u16, (r.x + r.w - 1) as u16, yb as u16);
+    let rr = radius as i32 * radius as i32;
+    for y in ya - r.y..=yb - r.y {
+        // Into the strip in a strip pass (lcd.rs), when the box is on the screen.
+        let mut out = if r.x >= 0 && r.x + r.w <= lcd::W as i16 { lcd::row_out(r.y + y, r.x) } else { lcd::Out::panel() };
+        let dy = if y < radius { radius - y } else if y >= r.h - radius { y - (r.h - radius - 1) } else { 0 };
+        if radius >= 0 && r.w >= 2 * radius {
+            // The row as three runs: `k` corner pixels outside on each side
+            // (the same test as below, symmetric: dx = radius - k on both).
+            let mut k = 0;
+            while k < radius && (radius - k) as i32 * (radius - k) as i32 + dy as i32 * dy as i32 > rr {
+                k += 1;
+            }
+            out.run(outside, k as u16);
+            out.run(color, (r.w - 2 * k) as u16);
+            out.run(outside, k as u16);
+            continue;
+        }
+        for x in 0..r.w {
+            let dx = if x < radius { radius - x } else if x >= r.w - radius { x - (r.w - radius - 1) } else { 0 };
+            let dy = if y < radius { radius - y } else if y >= r.h - radius { y - (r.h - radius - 1) } else { 0 };
+            let inside = (dx as i32 * dx as i32 + dy as i32 * dy as i32) <= radius as i32 * radius as i32;
+            out.px(if inside { color } else { outside });
+        }
+    }
+    #[cfg(test)]
+    crate::probe::end();
+}
+
+/// Draw only the glyph boxes of `text` placed in `r` (pixels outside the
+/// glyphs are left alone): for text over shapes such as rounded buttons.
+pub fn glyphs(font: Font, r: Rect, text: &str, fg: Color, bg: Color, align: u8, spacing: i8) {
+    if !lcd::rows_hit(r.y, r.y + r.h - 1) {
+        return;
+    }
+    let mut pl: [Option<Placed>; MAXG] = [const { None }; MAXG];
+    let n = layout(font, r, text, align, spacing, &mut pl);
+    #[cfg(test)]
+    crate::probe::begin(crate::probe::TEXT, bg);
+    for (_i, p) in pl[..n].iter().enumerate() {
+        let Some(p) = p else { continue };
+        if p.g.w == 0 || p.g.h == 0 || p.x < 0 || p.y < 0 {
+            continue;
+        }
+        // A strip pass (lcd.rs "strip rendering"): the strip's rows.
+        let Some((ya, yb)) = lcd::clip_rows(p.y, p.y + p.g.h as i16 - 1) else {
+            continue;
+        };
+        #[cfg(test)]
+        crate::probe::sub(_i as u8);
+        let x = p.x as u16;
+        let lut = ramp(fg, bg);
+        let w = p.g.w as u16 + p.twin as u16;
+        lcd::set_window(x, ya as u16, x + w - 1, yb as u16);
+        let mut buf = [0u8; MAXW];
+        let mut cur = Cur::default();
+        for gy in (ya - p.y) as u32..=(yb - p.y) as u32 {
+            let mut out = if x + w <= lcd::W { lcd::row_out(p.y + gy as i16, x as i16) } else { lcd::Out::panel() };
+            if p.twin == 0 {
+                match p.g.col_walk(gy) {
+                    None => p.g.emit(&mut cur, gy, 0, w as usize, &mut out, &lut),
+                    Some(Some((mut i, st))) => {
+                        for _ in 0..w {
+                            out.px(lut[p.g.at(i) as usize]);
+                            i += st;
+                        }
+                    }
+                    Some(None) => {
+                        for _ in 0..w {
+                            out.px(lut[0]);
+                        }
+                    }
+                }
+                continue;
+            }
+            p.g.row(&mut cur, gy, &mut buf);
+            for gx in 0..w as usize {
+                out.px(lut[twin_buf(&buf, p.g.w, p.twin, gx) as usize]);
+            }
+        }
+    }
+    #[cfg(test)]
+    crate::probe::end();
+}
+
+/// Width in pixels of `text` as `label` lays it out (pen advance plus the
+/// last glyph's width), e.g. to place a tag right before right-aligned text.
+pub fn text_width(font: Font, text: &str, spacing: i8) -> i16 {
+    let (mut pen, mut last) = (0i32, 0i32);
+    let lh = font.line_h() as i32;
+    for ch in text.chars() {
+        let (adv, w) = match glyph_or_twin(font, ch) {
+            // As `layout`: a space advances at least lh / 3.
+            Some((g, _)) if ch == ' ' => ((g.adv as i32).max(lh / 3), g.w as i32),
+            Some((g, tw)) => (g.adv as i32 + tw as i32, g.w as i32 + tw as i32),
+            None => (font.line_h() as i32, font.line_h() as i32),
+        };
+        last = pen + w;
+        pen += adv + spacing as i32;
+    }
+    last as i16
+}
+
+/// Map our unit text to the stock font's code points: no 'µ' glyph (the
+/// stock writes "u"), "°C" as the one glyph ℃. 'k' stays lowercase (owner,
+/// issue #136: "kW", "kΩ"; the stock wrote "K"): the unit fonts without one
+/// take ours (stockfont_w.rs).
+pub fn unit_text<'a>(u: &str, buf: &'a mut [u8; 16]) -> &'a str {
+    let mut n = 0;
+    // '\u{b0}' in u, as bytes: a str search for a non-ASCII char pulls
+    // core's two-way string searcher (~1 KB) into region B.
+    let deg = u.as_bytes().windows(2).any(|w| w == [0xC2, 0xB0]);
+    for c in u.chars() {
+        let c = match c {
+            '\u{b5}' => 'u',
+            '\u{b0}' => continue,
+            'C' if deg => '\u{2103}',
+            'F' if deg => '\u{2109}',
+            c => c,
+        };
+        let mut t = [0u8; 4];
+        let s = c.encode_utf8(&mut t);
+        if n + s.len() > buf.len() {
+            break;
+        }
+        buf[n..n + s.len()].copy_from_slice(s.as_bytes());
+        n += s.len();
+    }
+    core::str::from_utf8(&buf[..n]).unwrap_or("")
+}
+
+// ---------------------------------------------------------------------------
+// Stock-exact drawing for the replica scope page (stock/re/docs/stock-scope-ui.md sec. 0,
+// the port of tools/stock-ui/gfx.rs): anti-aliasing OFF (a glyph pixel is ink
+// iff its coverage >= 8 of 15), the stock text placement without our
+// "space >= line_h / 3" rule, rounded boxes and 1 px rings with the stock
+// corner tables. Drawing is by composition: a widget is one LCD window whose
+// every pixel is computed from its layers (`paint`), so nothing flickers and
+// a repaint of any sub-rectangle is exact.
+
+/// Fonts of the stock scope page (stock font-object addresses; embedded by
+/// tools/mkstockfont.py).
+pub const SC_C: Font = Font(0x0805_4828); // 10x16 status letters ' R U N S T O P W A I D H
+pub const SC_F12: Font = Font(0x0804_F24C); // 12 px texts (ASCII of 0x0805471c + own table)
+pub const SC_F16: Font = Font(0x0804_F260); // 16 px popup texts (ASCII 0x080534c4)
+pub const SC_F20: Font = Font(0x0805_4148); // 20 px panel buttons
+pub const SC_F22: Font = TEXT22; // 22 px tab labels, toasts
+pub const SC_PROBE: Font = Font(0x0805_4FC0); // coupling / probe glyph 0x2c..0x45
+pub const SC_EDGE: Font = Font(0x0805_5014); // trigger edge 0x20 rising / 0x21 falling
+pub const SC_MARK: Font = Font(0x0806_5558); // 12x12 marker glyphs 0x20..0x4b
+pub const SC_BATT: Font = Font(0x0806_BD44); // battery 0x22 outline, 0x23.. level
+pub const SC_DIGITS: Font = Font(0x0805_C5DC); // 20 px digits (generator / keypad)
+
+/// Row j (0 = outermost) of a rounded corner of radius r starts INSET[r][j]
+/// px in (FUN_0801d754 / FUN_0801d0e4 thresholded a > 0x7f; port
+/// stock/re/stock-ui-notes/tools/rounded_mask.py, radius 1..10).
+const INSET: [[u8; 10]; 11] = [
+    [0; 10],
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [2, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [2, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+    [3, 2, 1, 0, 0, 0, 0, 0, 0, 0],
+    [4, 2, 1, 1, 0, 0, 0, 0, 0, 0],
+    [5, 3, 2, 1, 0, 0, 0, 0, 0, 0],
+    [5, 3, 2, 1, 1, 0, 0, 0, 0, 0],
+    [6, 4, 3, 2, 1, 1, 0, 0, 0, 0],
+    [7, 5, 3, 2, 2, 1, 1, 0, 0, 0],
+];
+
+/// Painted corner pixels (k, j) of a 1 px rounded border (FUN_0801e194 width
+/// 1), per radius, inside the (r+1) x (r+1) corner square; same source.
+const RING: [&[(u8, u8)]; 11] = [
+    &[],
+    &[(0, 0)],
+    &[(1, 0), (2, 0), (0, 1), (0, 2)],
+    &[(2, 0), (3, 0), (0, 1), (1, 1), (0, 2), (0, 3)],
+    &[(2, 0), (3, 0), (4, 0), (1, 1), (0, 2), (0, 3), (0, 4)],
+    &[(3, 0), (4, 0), (5, 0), (2, 1), (1, 2), (0, 3), (0, 4), (0, 5)],
+    &[(4, 0), (5, 0), (6, 0), (2, 1), (3, 1), (1, 2), (1, 3), (0, 4), (0, 5), (0, 6)],
+    &[(5, 0), (6, 0), (7, 0), (3, 1), (4, 1), (2, 2), (1, 3), (0, 4), (1, 4), (0, 5), (0, 6), (0, 7)],
+    &[(5, 0), (6, 0), (7, 0), (8, 0), (3, 1), (4, 1), (2, 2), (3, 2), (1, 3), (2, 3), (1, 4), (0, 5), (0, 6), (0, 7), (0, 8)],
+    &[(6, 0), (7, 0), (8, 0), (9, 0), (4, 1), (5, 1), (3, 2), (2, 3), (1, 4), (1, 5), (0, 6), (0, 7), (0, 8), (0, 9)],
+    &[(7, 0), (8, 0), (9, 0), (10, 0), (5, 1), (6, 1), (3, 2), (4, 2), (2, 3), (3, 3), (2, 4), (1, 5), (1, 6), (0, 7), (0, 8), (0, 9), (0, 10)],
+];
+
+fn clamp_radius(r: Rect, radius: i16) -> i16 {
+    radius.min(r.w.min(r.h) >> 1).max(0).min(10)
+}
+
+fn corner_inside(r: i16, k: i16, j: i16) -> bool {
+    r <= 0 || k >= r || j >= r || k >= INSET[r as usize][j as usize] as i16
+}
+
+impl Rect {
+    pub const fn has(&self, x: i16, y: i16) -> bool {
+        x >= self.x && y >= self.y && x < self.x + self.w && y < self.y + self.h
+    }
+    pub const fn inset(&self, d: i16) -> Rect {
+        rect(self.x + d, self.y + d, self.w - 2 * d, self.h - 2 * d)
+    }
+}
+
+/// (x, y) inside the stock rounded box `r` (FUN_0801b272: corner mask bit0
+/// TL, bit1 TR, bit2 BL, bit3 BR; radius clamped to min(w, h) / 2).
+pub fn in_rbox(r: Rect, radius: i16, mask: u8, x: i16, y: i16) -> bool {
+    if !r.has(x, y) {
+        return false;
+    }
+    let rad = clamp_radius(r, radius);
+    let (kx, ky) = (x - r.x, y - r.y);
+    let (rx, ry) = (r.w - 1 - kx, r.h - 1 - ky);
+    (mask & 1 == 0 || corner_inside(rad, kx, ky))
+        && (mask & 2 == 0 || corner_inside(rad, rx, ky))
+        && (mask & 4 == 0 || corner_inside(rad, kx, ry))
+        && (mask & 8 == 0 || corner_inside(rad, rx, ry))
+}
+
+/// (x, y) on the 1 px stock rounded border of `r` (FUN_0801e194).
+pub fn on_ring(r: Rect, radius: i16, mask: u8, x: i16, y: i16) -> bool {
+    if !r.has(x, y) {
+        return false;
+    }
+    let rad = clamp_radius(r, radius);
+    let ring = RING[rad as usize];
+    let corner = |k: i16, j: i16| ring.iter().any(|&(a, b)| a as i16 == k && b as i16 == j);
+    let (kx, ky) = (x - r.x, y - r.y);
+    let (rx, ry) = (r.w - 1 - kx, r.h - 1 - ky);
+    if kx <= rad && ky <= rad && mask & 1 != 0 {
+        corner(kx, ky)
+    } else if rx <= rad && ky <= rad && mask & 2 != 0 {
+        corner(rx, ky)
+    } else if kx <= rad && ry <= rad && mask & 4 != 0 {
+        corner(kx, ry)
+    } else if rx <= rad && ry <= rad && mask & 8 != 0 {
+        corner(rx, ry)
+    } else {
+        kx == 0 || ky == 0 || rx == 0 || ry == 0
+    }
+}
+
+/// Most glyphs of one `Ink` text.
+const INK_N: usize = 24;
+
+/// A text laid out as the stock label does (FUN_0801ae50), for threshold
+/// compositing: `at(x, y)` is Some(glyph index) where a glyph has ink.
+#[derive(Clone, Copy)]
+pub struct Ink {
+    g: [(Glyph, i16, i16); INK_N],
+    /// Per glyph: the `glyph_or_twin` offset (0 = plain).
+    tw: [i16; INK_N],
+    n: u8,
+    /// Ink bounds (glyph boxes), for a quick reject.
+    pub bx: Rect,
+}
+
+impl Ink {
+    pub const fn none() -> Ink {
+        // A zero-size glyph box never has ink.
+        Ink { g: [(Glyph::EMPTY, 0, 0); INK_N], tw: [0; INK_N], n: 0, bx: rect(0, 0, 0, 0) }
+    }
+
+    /// Lay `text` out in `r` with the stock rules: text_w = sum(adv) of all
+    /// but the last glyph + w(last) + (n-1) * spacing; an unknown code
+    /// advances line_h; align 0..8 as `label`; glyph top = line top + line_h
+    /// - descent - h - yoff.
+    pub fn new(font: Font, r: Rect, text: &str, align: u8, spacing: i8) -> Ink {
+        let mut k = Ink::none();
+        let lh = font.line_h() as i32;
+        let mut xs = [0i32; INK_N];
+        let mut gs: [Option<(Glyph, i16)>; INK_N] = [None; INK_N];
+        let (mut pen, mut last_w, mut n) = (0i32, 0i32, 0usize);
+        for ch in text.chars() {
+            if n == INK_N {
+                break;
+            }
+            let g = glyph_or_twin(font, ch);
+            xs[n] = pen;
+            gs[n] = g;
+            match g {
+                Some((g, t)) => {
+                    pen += g.adv as i32 + t as i32 + spacing as i32;
+                    last_w = g.w as i32 + t as i32;
+                }
+                None => {
+                    pen += lh + spacing as i32;
+                    last_w = lh;
+                }
+            }
+            n += 1;
+        }
+        let tw = if n > 0 { xs[n - 1] + last_w } else { 0 };
+        let ox = match align {
+            0..=2 => 0,
+            3..=5 => r.w as i32 - tw,
+            _ => (r.w as i32 - tw) >> 1,
+        };
+        let oy = match align {
+            0 | 3 | 6 => 0,
+            2 | 5 | 7 => r.h as i32 - lh,
+            _ => (r.h as i32 - lh) >> 1,
+        };
+        let desc = font.descent() as i32;
+        let (mut x0, mut y0, mut x1, mut y1) = (i16::MAX, i16::MAX, i16::MIN, i16::MIN);
+        for i in 0..n {
+            if let Some((g, t)) = gs[i] {
+                if g.w == 0 || g.h == 0 {
+                    continue;
+                }
+                let x = (r.x as i32 + ox + xs[i]) as i16;
+                let y = (r.y as i32 + oy + lh - desc - g.h as i32 - g.yoff as i32) as i16;
+                k.g[k.n as usize] = (g, x, y);
+                k.tw[k.n as usize] = t;
+                k.n += 1;
+                x0 = x0.min(x);
+                y0 = y0.min(y);
+                x1 = x1.max(x + g.w as i16 + t);
+                y1 = y1.max(y + g.h as i16);
+            }
+        }
+        if k.n > 0 {
+            k.bx = rect(x0, y0, x1 - x0, y1 - y0);
+            #[cfg(test)]
+            probe_fit(r, text, k.g[..k.n as usize].iter().zip(k.tw.iter()).map(|((g, x, y), t)| (g, *t, *x, *y)), 8);
+        }
+        k
+    }
+
+    /// One glyph placed like a 1-character label (icons, markers).
+    pub fn icon(font: Font, r: Rect, code: u32, align: u8) -> Ink {
+        let mut b = [0u8; 4];
+        match char::from_u32(code) {
+            Some(c) => Ink::new(font, r, c.encode_utf8(&mut b), align, 0),
+            None => Ink::none(),
+        }
+    }
+
+    /// Glyph index with ink (coverage >= 8 of 15, the AA-off threshold) at
+    /// (x, y), or None.
+    #[inline]
+    pub fn at(&self, x: i16, y: i16) -> Option<u8> {
+        if !self.bx.has(x, y) {
+            return None;
+        }
+        for i in 0..self.n as usize {
+            let (g, gx, gy) = &self.g[i];
+            let (dx, dy) = (x - gx, y - gy);
+            let t = self.tw[i];
+            if dx >= 0 && dy >= 0 && dx < g.w as i16 + t && dy < g.h as i16 && twin_alpha(g, t, dx as u32, dy as u32) >= 8 {
+                return Some(i as u8);
+            }
+        }
+        None
+    }
+}
+
+/// Stream the window `r` (clipped to the screen) computing every pixel with
+/// `f(x, y) -> (colour, tag)`. The tag only matters to the host layout check
+/// (cfg(test)): 0 = background, else `layer << 8 | glyph`, layer 1.. indexing
+/// `layers` = (probe kind, background colour) of each drawn element, so one
+/// composite window still reports its shapes, texts and icons separately.
+#[inline(always)]
+pub fn paint(r: Rect, layers: &[(u8, Color)], mut f: impl FnMut(i16, i16) -> (Color, u16)) {
+    paint_dyn(r, layers, &mut f)
+}
+
+#[inline(never)]
+fn paint_dyn(r: Rect, layers: &[(u8, Color)], f: &mut dyn FnMut(i16, i16) -> (Color, u16)) {
+    let x0 = r.x.max(0);
+    let y0 = r.y.max(0);
+    let x1 = (r.x + r.w - 1).min(lcd::W as i16 - 1);
+    let y1 = (r.y + r.h - 1).min(lcd::H as i16 - 1);
+    if x1 < x0 || y1 < y0 {
+        return;
+    }
+    // A strip pass (lcd.rs "strip rendering"): only the strip's rows.
+    let Some((y0, y1)) = lcd::clip_rows(y0, y1) else {
+        return;
+    };
+    // Composite widgets supply raw UI inks, unlike the separately streamed
+    // waveform. Translate only once per run on both display paths. Black
+    // is never a swatch, so it is a valid initial identity mapping.
+    let mut last=(0,0);
+    let mut ink=|c|{
+        if last.0!=c {last=(c,crate::dragon_art::color(c));}
+        last.1
+    };
+    // A strip pass: straight into the strip's rows (no layout probes).
+    if lcd::in_strip() {
+        for y in y0..=y1 {
+            if let Some(row) = lcd::strip_span(y, x0, x1) {
+                for (p, x) in row.iter_mut().zip(x0..=x1) {
+                    *p = ink(f(x, y).0);
+                }
+            }
+        }
+        return;
+    }
+    #[cfg(test)]
+    let ids: [u32; 8] = {
+        let mut ids = [0u32; 8];
+        for (i, l) in layers.iter().take(8).enumerate() {
+            ids[i] = crate::probe::open(l.0, l.1);
+        }
+        ids
+    };
+    #[cfg(not(test))]
+    let _ = layers;
+    lcd::set_window(x0 as u16, y0 as u16, x1 as u16, y1 as u16);
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            let (c, _tag) = f(x, y);
+            #[cfg(test)]
+            {
+                let l = (_tag >> 8) as usize;
+                if l == 0 || l > layers.len().min(8) {
+                    crate::probe::set(0, 0, 0);
+                } else {
+                    crate::probe::set(ids[l - 1], layers[l - 1].1, _tag as u8);
+                }
+            }
+            lcd::data(ink(c));
+        }
+    }
+    #[cfg(test)]
+    crate::probe::end();
+}

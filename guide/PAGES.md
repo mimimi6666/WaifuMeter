@@ -14,6 +14,8 @@
 
 從專案根目錄執行 `node work/wd21-studio/build.cjs`。這會同時更新離線版和 `docs/index.html`。驗證後一起提交程式碼與打包好的網頁，GitHub Pages 會重新部署。使用 `python tools/package.py --check` 驗證首裝包。
 
-若只想更新網站，不需發布韌體。[WD24 發行頁](https://github.com/mimimi6666/WaifuMeter/releases/tag/v0.4.1-wd24) 使用 `downloads/WaifuMeter-WD24-First-Install.zip`、`downloads/DM40WD24.BIN` 和 `downloads/SHA256SUMS.txt`。首裝包附安裝指南，修改指南或編輯器後請執行 `python tools/package.py`，再次核對雜湊並確認發行附件和倉庫內檔案一致。
+封面、安裝流程和編輯器圖例不印版本號。單純升版時沿用現有插圖即可。改版面時才需裝好 Playwright 和 Chromium，從專案根目錄執行 `node tools/guide-art.cjs` 重新輸出圖檔。
+
+若只想更新網站，不需發布韌體。[WD28 發行頁](https://github.com/mimimi6666/WaifuMeter/releases/tag/v0.4.1-wd28) 使用 `downloads/WaifuMeter-WD28-First-Install.zip`、`downloads/DM40WD28.BIN` 和 `downloads/SHA256SUMS.txt`。首裝包附安裝指南，修改指南或編輯器後請執行 `python tools/package.py`，再次核對雜湊並確認發行附件和倉庫內檔案一致。
 
 [GitHub Pages 網址規則](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages) · [發布來源設定](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)

@@ -1,0 +1,7 @@
+552 DLG bytes -> 500 CSV bytes
+H1_Hz,H1_Vrms,THD_F_pct,avg_frames,low_signal,H2%,H3%,H4%,H5%,H6%,H7%,H8%,H9%,H10%,H11%,H12%,H13%,H14%,H15%,H16%,H17%,H18%,H19%,H20%,H21%,H22%,H23%,H24%,H25%,model
++6.0000e+01,+6.8165e-01,+1.0000e+01,4,0,+1.9917e-05,+1.0000e+01,+1.3428e-05,+1.6911e-04,+1.7757e-05,+1.2066e-04,+1.5856e-05,+9.0097e-05,+9.2033e-06,+9.0469e-05,+1.1685e-05,+1.2277e-04,+1.1338e-05,+1.5955e-04,+1.2136e-05,+1.3877e-04,+9.2297e-06,+1.4127e-04,+1.2888e-05,+2.0508e-04,+1.5578e-05,+1.7705e-04,+1.5000e-05,+9.0035e-02,DM40A
+
+PASS 60, A/B/C, V/A, 1..4 frames, 25 harmonics, weak flag, exponent/rounding, random read, CRC, truncation, guard checks, regular scope before & after
+PASS 6 additional H1 precision round trips on synthetic V/A readings
+VERIFIED 5af2273b6aceea7486c24a91d18cfd2ffdd8b9ae3a28f33848031a99fffbba7e

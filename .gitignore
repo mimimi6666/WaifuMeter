@@ -84,3 +84,21 @@ Thumbs.db
 /work/wd24-pw-test-wd*/
 /work/wd24-pw-test-analog-wd*/
 /work/wd24-meter-*/
+
+# WD28 generated build products and offline regression fixtures
+/work/wd28-*.log
+/work/wd28*.log
+/work/wd28-nm9.txt
+/work/wd28-*-host/
+/work/wd28-ui-tmp/
+/work/wd28-ui-main.rs
+/work/wd28-model-test/
+/work/wd28-first-install/
+/work/wd28-screens*/
+/work/wd28-editor-shots/
+/work/wd28-meter-*/
+/work/wd28dsp/
+/work/wd28preview/
+/outputs/WD28/
+/work/*-device-*/
+/work/*-local-transfer.ps1
